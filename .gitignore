@@ -1,0 +1,23 @@
+# === Secretos y credenciales (NUNCA subir al repo) ===
+.env
+credentials.json
+token.json
+
+# === Archivos temporales del framework ===
+.tmp/
+
+# === Python ===
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# === Sistema operativo ===
+.DS_Store
+
+# === Marca / assets pesados (usa placeholders en el repo) ===
+assets/brand/*.png
+assets/brand/*.jpg
+
+# === Configuracion local de Claude Code (no compartir) ===
+.claude/settings.local.json

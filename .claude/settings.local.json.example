@@ -1,0 +1,15 @@
+{
+  "//": "Copia este archivo a .claude/settings.local.json y ajusta a tu gusto. El original es privado (esta en .gitignore). Esta allowlist minima de acciones read-only reduce los prompts de permiso para operaciones seguras. Todo lo demas seguira pidiendo confirmacion.",
+  "permissions": {
+    "allow": [
+      "Bash(ls:*)",
+      "Bash(cat:*)",
+      "Bash(pwd)",
+      "Bash(python3 tools/*)",
+      "Bash(git status)",
+      "Bash(git diff:*)",
+      "Bash(git log:*)"
+    ],
+    "deny": []
+  }
+}

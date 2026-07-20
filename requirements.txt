@@ -1,0 +1,32 @@
+# ============================================================
+# WAT Framework Starter — Dependencias de Python
+# ============================================================
+# RECOMENDADO: crea un entorno virtual antes de instalar.
+#   python3 -m venv .venv
+#   source .venv/bin/activate        (Windows: .venv\Scripts\activate)
+#   pip install -r requirements.txt
+# ============================================================
+
+# --- HTTP y entorno ---
+requests                      # llamadas HTTP a cualquier API
+python-dotenv                 # carga variables desde .env
+
+# --- Markdown y documentos ---
+markdown                      # convertir markdown a HTML
+openpyxl                      # leer/escribir hojas de Excel (.xlsx)
+reportlab                     # generar PDFs
+pymupdf4llm                   # extraer texto/markdown desde PDFs
+Pillow                        # imagenes (logos, thumbnails, assets)
+
+# --- Google Workspace (Sheets, Drive, Slides) ---
+gspread                       # API de Google Sheets de alto nivel
+google-auth                   # autenticacion base de Google
+google-auth-oauthlib          # flujo OAuth de usuario
+google-api-python-client      # cliente generico de las APIs de Google
+
+# ============================================================
+# OPCIONALES — descomenta solo lo que uses
+# ============================================================
+# matplotlib                  # graficas y visualizaciones
+# playwright                  # scraping/automatizacion de navegador
+# supabase                    # cliente de Supabase (Postgres + Auth)
