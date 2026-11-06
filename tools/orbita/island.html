@@ -652,22 +652,33 @@ const bootAt = Date.now();
 let H = [];                      // historial de la semana: [{ t, w, r }]
 let saveTimer = 0;
 
+// Cada sesión guarda la última lectura que ELLA recibió: una dormida desde anoche trae la de anoche.
+// Por eso no se elige la sesión más reciente sino la lectura más nueva de la ventana: la que
+// reinicia más tarde es la vigente y, dentro de la misma ventana, el % solo sube.
+const SAME = 10 * 60e3;   // dos lecturas de la misma ventana reinician a la misma hora
+function newest(list, kind) {
+  let best = null;
+  for (const s of list) {
+    const l = s.limitsAt ? s.limits?.[kind] : null;
+    if (!l) continue;
+    const r = l.resetsAt || 0, b = best?.resetsAt || 0;
+    if (!best || r > b + SAME) best = l;
+    else if (r >= b - SAME && l.pct > best.pct) best = l;
+  }
+  return best;
+}
+
 function ingest(list) {
   if (DEMO) return;
   lastList = list;
   const now = Date.now();
 
-  // ventanas: la lectura más reciente entre todas las sesiones
-  let best = null;
-  for (const s of list) if (s.limitsAt && (!best || s.limitsAt > best.limitsAt)) best = s;
-  if (best) {
-    const roll = l => !l ? null : l.resetsAt && l.resetsAt <= now ? { used: 0, resetsAt: null } : { used: l.pct, resetsAt: l.resetsAt };
-    const f = roll(best.limits.five_hour), w = roll(best.limits.seven_day);
-    if (f) { noteReset(f); S.five = f; }
-    if (w) S.week = w;
-    thresholds();
-    recordWeek(now);
-  }
+  // ventanas: la lectura más nueva de cada una, entre todas las sesiones
+  const roll = l => !l ? null : l.resetsAt && l.resetsAt <= now ? { used: 0, resetsAt: null } : { used: l.pct, resetsAt: l.resetsAt };
+  const f = roll(newest(list, 'five_hour')), w = roll(newest(list, 'seven_day'));
+  if (f) { noteReset(f); S.five = f; }
+  if (w) S.week = w;
+  if (f || w) { thresholds(); recordWeek(now); }
 
   // sesiones vivas (el sensor late cada 20 s)
   const alive = list.filter(s => s.state !== 'ended' && now - s.updatedAt < 90e3);

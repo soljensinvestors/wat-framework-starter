@@ -86,9 +86,12 @@ function finishAgent(id: string, ok: boolean) {
   for (const old of ids.slice(0, Math.max(0, ids.length - 30))) delete snap.agents[old]
 }
 
-function measure(u: { context: { percent?: number }; rateLimits: { kind: string; percentUsed: number; resetsAt?: string }[]; cost?: { usd: number } }) {
+// `fresh` solo cuando viene de session.measure (llega tras cada respuesta). Las ventanas son la
+// última lectura que recibió ESTA sesión: si el latido las sellara con la hora actual, una sesión
+// dormida desde anoche le ganaría a la que está hablando ahora.
+function measure(u: { context: { percent?: number }; rateLimits: { kind: string; percentUsed: number; resetsAt?: string }[]; cost?: { usd: number } }, fresh: boolean) {
   if (u.context.percent !== undefined) snap.ctx = u.context.percent
-  if (u.rateLimits.length) {
+  if (fresh && u.rateLimits.length) {
     for (const r of u.rateLimits) {
       const t = r.resetsAt ? Date.parse(r.resetsAt) : NaN
       snap.limits[r.kind] = { pct: r.percentUsed, resetsAt: Number.isFinite(t) ? t : null }
@@ -115,9 +118,14 @@ async function save($: EngineInterface) {
   }
 }
 
+// La extensión de VS Code arranca la sesión como programa (SDK): no se anota como superficie,
+// pero deja su firma en CLAUDE_CODE_ENTRYPOINT.
+const ENTRYPOINT: Record<string, string> = { 'claude-vscode': 'vscode' }
+
 async function surface($: EngineInterface) {
   const s = await $.session.surfaces()
-  return s[0] ?? 'sin pantalla'
+  if (s[0]) return s[0]
+  return ENTRYPOINT[(await $.env.get('CLAUDE_CODE_ENTRYPOINT')) ?? ''] ?? 'sin pantalla'
 }
 
 export const register: Register = on => {
@@ -131,7 +139,7 @@ export const register: Register = on => {
     snap.model = model
     snap.surface = e.surface ?? (await surface($))
     snap.startedAt = Date.now()
-    measure(await $.session.usage())
+    measure(await $.session.usage(), false)
     push('session.start')
     await save($)
 
@@ -144,7 +152,7 @@ export const register: Register = on => {
           if (a.status === 'completed') finishAgent(a.id, true)
           else if (a.status === 'failed' || a.status === 'killed') finishAgent(a.id, false)
         }
-        measure(await $.session.usage())
+        measure(await $.session.usage(), false)
         await save($)
       })().catch(() => {})
     })
@@ -152,7 +160,7 @@ export const register: Register = on => {
   })
 
   on('session.measure', async ($, e, next) => {
-    measure(e)
+    measure(e, true)
     void save($)
     return next(e)
   })
