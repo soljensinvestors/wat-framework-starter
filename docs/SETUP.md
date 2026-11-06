@@ -28,6 +28,7 @@ Cuando veas `$WAT_ROOT` o `$VAULT_ROOT`, reemplázalo por la ruta real en **tu**
 5. [Definir tus agentes por rol](#paso-5--definir-tus-agentes-por-rol)
 6. [Tu primer workflow + tool (con aprobación)](#paso-6--tu-primer-workflow--tool-con-aprobación)
 7. [Activar el loop de mejora](#paso-7--activar-el-loop-de-mejora)
+8. [Extra (Mac): ver tu uso en vivo con Órbita](#extra-mac--ver-tu-uso-en-vivo-con-órbita)
 
 ---
 
@@ -214,6 +215,8 @@ ANTHROPIC_API_KEY=sk-ant-...   # tu API key de Anthropic
 ```
 
 > **CRÍTICO:** `.env` **nunca** se sube a Git. Ya está listado en `.gitignore` de este repo. Si algún día ves `.env` apareciendo en un `git status` para subir, **detente** y revísalo: es tu caja fuerte.
+>
+> Y **nunca pegues el valor de una llave en el chat con Claude**: pégalo tú directamente en `.env`. Claude solo necesita el *nombre* de la variable. Las reglas completas están en [SEGURIDAD.md](./SEGURIDAD.md); antes de compartir cualquier carpeta corre `python3 tools/security_scan.py`.
 
 ### 3.5 Correr el tool de prueba
 
@@ -302,9 +305,19 @@ Para que Claude sepa cuándo despertar cada agente, agrega una tabla a tu `$VAUL
 | "activa al agente de marketing" | Marketing | agents/agente-marketing.md |
 ```
 
-> **Por qué la frase importa:** es el "interruptor". Cuando dices la frase, Claude lee ese archivo, carga ese contexto y **se convierte** en ese especialista para el resto de la conversación.
+> **Por qué la frase importa:** es el "interruptor". Cuando dices la frase, Claude sabe a qué especialista pasarle el trabajo y con qué contexto.
 
-**Salida esperada de este paso:** 2-3 agentes editados con tu realidad, y sus frases de activación registradas en tu `CLAUDE.md`.
+### 5.4 Enchufarlos a Claude Code como subagentes
+
+Para que Claude pueda **delegarle** trabajo a un agente (y que ese agente trabaje con su propio contexto, sin llenar tu conversación), cada agente necesita un archivo corto en `.claude/agents/`. Los 6 del template ya vienen enchufados (`.claude/agents/finanzas.md`, `marketing.md`, etc.). Para uno nuevo:
+
+```bash
+cp "$WAT_ROOT/agents/_TEMPLATE_subagente.md" "$WAT_ROOT/.claude/agents/ventas.md"
+```
+
+Llena su `name` y su `description` (qué hace y con qué frases se pide) y **reinicia Claude Code**: la lista de subagentes se lee al arrancar. Si lo creas con la sesión abierta, Claude dirá que no existe aunque el archivo esté bien.
+
+**Salida esperada de este paso:** 2-3 agentes editados con tu realidad, enchufados en `.claude/agents/` y con sus frases de activación registradas en tu `CLAUDE.md`.
 
 ---
 
@@ -390,6 +403,20 @@ El agente revisa lo que pasó en la sesión, **propone** qué escribir en `10 Ap
 > **Lo que nadie te cuenta:** este es el paso que casi todos se saltan, y es el que más valor compuesto genera. Un sistema de 3 meses con el loop activo es dramáticamente más capaz que uno sin él, aunque hayan empezado igual. La memoria del vault + los workflows corregidos = un negocio que **se documenta solo**.
 
 **Salida esperada de este paso:** el agente de aprendizaje activo, al menos un aprendizaje guardado en `10 Aprendizajes/`, y un workflow con su tabla de errores actualizada.
+
+---
+
+## Extra (Mac) — Ver tu uso en vivo con Órbita
+
+**Qué haces:** instalar **Órbita**, una isla en el notch del Mac que te muestra cuánto te queda de tu ventana de uso de Claude Code, a qué ritmo vas, qué hacen tus sesiones y qué agentes están trabajando.
+
+**Por qué:** cuando delegas trabajo a varios agentes, el recurso escaso pasa a ser tu **cupo de uso**. Verlo de reojo te deja decidir antes de quedarte sin él, y te avisa cuando una sesión espera tu aprobación.
+
+```bash
+tools/orbita/install.sh
+```
+
+Luego abre una sesión **nueva** de Claude Code. Para verla sin instalar nada, abre `tools/orbita/island.html` en Chrome (modo demo). Todo el detalle, incluida la privacidad y cómo desinstalarla: [ORBITA.md](./ORBITA.md).
 
 ---
 

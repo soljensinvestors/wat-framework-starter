@@ -6,10 +6,10 @@ deterministas (eso es de `tools/`), ni definen el paso a paso de un proceso
 contexto leer, qué preguntas hacerse, qué herramientas correr y cuándo levantar
 una alerta.
 
-> **`agents/` es la fuente de verdad portable.** Cada agente vive aquí como un
-> archivo markdown plano. Desde aquí lo puedes "promover" a un skill de Claude
-> Code o a tu vault (ver más abajo). Si editas el agente, edítalo aquí primero y
-> luego re-sincroniza las copias.
+> **`agents/` es la fuente de verdad portable de la PERSONA.** Cada agente vive
+> aquí como un archivo markdown plano. Para que Claude Code lo pueda invocar, se
+> "enchufa" con un archivo corto en `.claude/agents/` (ver más abajo). Si editas
+> la persona, edítala aquí: el enchufe solo apunta a este archivo.
 
 ---
 
@@ -35,40 +35,62 @@ Usa `_TEMPLATE_agente.md` como punto de partida en blanco para crear uno nuevo.
 
 ## Cómo se activa un agente por frase
 
-No hay que "instalar" nada. La activación es conversacional y se resuelve vía la
-**tabla de activación del `CLAUDE.md` raíz** del proyecto. El flujo es:
+La activación es conversacional y se resuelve vía la **tabla de activación del
+`CLAUDE.md` raíz** del proyecto. El flujo es:
 
-1. Tú escribes una frase gatillo, p. ej. *"activa al agente de finanzas"*.
-2. Claude busca esa frase en la tabla de `CLAUDE.md` y encuentra el archivo del
-   agente (`agents/agente-finanzas.md`).
-3. Claude **lee ese archivo**, adopta la persona, carga el contexto del vault
-   (sección 3) y opera con ese criterio hasta que cambies de agente.
+1. Tú escribes una frase gatillo, p. ej. *"activa al agente de finanzas y haz el
+   cierre"*.
+2. Claude busca esa frase en la tabla de `CLAUDE.md` y encuentra su subagente
+   (`finanzas`).
+3. Claude **le delega la tarea**. El subagente lee su persona
+   (`agents/agente-finanzas.md`), carga el contexto del vault (sección 3), trabaja
+   con su propio contexto y te devuelve un resumen.
 
 Ejemplo de fila en la tabla del `CLAUDE.md` raíz:
 
 ```
-| "activa al agente de finanzas" / "modo finanzas" | Finanzas (CFO) | agents/agente-finanzas.md |
+| "activa al agente de finanzas" / "modo finanzas" | Finanzas | CFO | `finanzas` | agents/agente-finanzas.md |
 ```
-
-Para agregar un agente nuevo: crea el `.md` aquí y añade su fila a esa tabla.
 
 ---
 
-## Promover un agente a Skill de Claude Code
+## Subagentes de Claude Code (`.claude/agents/`)
 
-Si usas un agente a diario, conviértelo en un **skill** para que esté disponible
-en cualquier sesión sin depender de la tabla:
+Un **subagente** es un especialista al que Claude le delega trabajo. Corre con su
+propio contexto (no llena tu conversación), con las herramientas que le permitas,
+y al terminar le devuelve el resultado a la sesión principal. Por eso conviene
+que cada rol sea un subagente: puedes tener a finanzas y a marketing trabajando en
+paralelo.
 
-```bash
-# Opción A — copiar (independiente, hay que re-copiar al editar)
-cp "$WAT_ROOT/agents/agente-finanzas.md" ~/.claude/skills/agente-finanzas.md
+Este repo ya trae los 6 enchufados en `.claude/agents/`. Cada archivo es corto:
 
-# Opción B — enlace simbólico (siempre refleja la fuente de verdad)
-ln -s "$WAT_ROOT/agents/agente-finanzas.md" ~/.claude/skills/agente-finanzas.md
+```markdown
+---
+name: finanzas                  # el nombre con el que Claude lo invoca
+description: CFO de tu negocio — ... Úsalo para "activa al agente de finanzas", ...
+tools: Read, Grep, Glob, Bash, Write, Edit
+---
+
+Eres el agente de Finanzas (CFO) de este negocio.
+Antes de hacer cualquier cosa, lee completo `agents/agente-finanzas.md` ...
 ```
 
-Recomendamos el **enlace simbólico**: editas una sola vez en `agents/` y el skill
-queda actualizado solo. Con `cp` tendrás que volver a copiar tras cada cambio.
+- **`description` es lo más importante:** Claude decide a quién delegar leyendo
+  solo esa línea. Pon ahí qué hace y las frases con las que se pide.
+- **`tools`** es opcional: limítalas para agentes que solo deben leer.
+
+### Para agregar un agente nuevo
+1. Copia `_TEMPLATE_agente.md` a `agents/agente-<rol>.md` y llena las 7 secciones.
+2. Copia `_TEMPLATE_subagente.md` a `.claude/agents/<rol>.md` y llena el frontmatter.
+3. Añade su fila a la tabla del `CLAUDE.md` raíz.
+4. **Reinicia Claude Code.** La lista de subagentes se lee al arrancar: si lo creas
+   con la sesión abierta, Claude dirá que no existe aunque el archivo esté bien.
+5. (Opcional) Agrégalo a `AGENTS` en `tools/orbita/island.html` para verlo en la
+   constelación de Órbita.
+
+> **¿Y las skills?** Una skill (`.claude/skills/<nombre>/SKILL.md`) es otra cosa:
+> un *procedimiento* que Claude carga cuando hace falta, no un especialista con su
+> propio contexto. Ejemplo en este repo: `.claude/skills/cierre-de-sesion/`.
 
 ---
 

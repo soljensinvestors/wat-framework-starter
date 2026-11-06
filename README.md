@@ -9,6 +9,12 @@
   <em>Workflows (el QUE) → Agents (el CRITERIO) → Tools (la EJECUCION)</em>
 </p>
 
+> **Nuevo (noviembre 2026):**
+> 🪐 **[Órbita](#órbita-tu-uso-de-claude-code-en-vivo)**: tu uso de Claude Code en vivo, en el notch del Mac ·
+> 🤖 subagentes de verdad en `.claude/agents/` ·
+> 🧩 una skill de ejemplo en `.claude/skills/` ·
+> 🛡️ [protocolo de seguridad](#seguridad-primero) + escaner de secretos.
+
 ---
 
 ## Que es WAT y para quien
@@ -91,6 +97,25 @@ las decisiones se vuelven obvias.
 
 ---
 
+## Las piezas de Claude Code en este repo
+
+Ademas de las 3 capas WAT, el repo usa las piezas con las que Claude Code se
+personaliza. Cada una vive en un lugar fijo:
+
+| Pieza | Donde vive | Para que sirve |
+|---|---|---|
+| **Memoria fija** | `CLAUDE.md` | Claude lo lee al inicio de cada sesion: reglas, estructura, como operar. |
+| **Subagentes** | `.claude/agents/` | Especialistas a los que Claude delega una tarea; cada uno trabaja con su propio contexto. |
+| **Skills** | `.claude/skills/` | Procedimientos que Claude carga solo cuando hacen falta (ej. cerrar la sesion guardando lo aprendido). |
+| **Mods (hooks)** | `tools/orbita/sensor/` | Codigo que se engancha a los eventos de Claude Code; aqui mide el uso para Órbita. |
+| **Conectores (MCP)** | [docs/MCP-INTEGRATIONS.md](docs/MCP-INTEGRATIONS.md) | Gmail, Drive, Sheets, Canva y otros servicios, en lenguaje natural. |
+| **Permisos** | `.claude/settings.local.json` | Que puede hacer Claude sin preguntarte. |
+
+> **Ojo:** Claude Code lee `.claude/agents/` y `.claude/skills/` **al arrancar**. Si
+> creas uno nuevo con la sesion abierta, reiniciala; si no, Claude dira que no existe.
+
+---
+
 ## Estructura del repo
 
 ```
@@ -103,8 +128,21 @@ wat-framework-starter/
 ├── .env.example                  # Plantilla de variables de entorno
 ├── .gitignore
 │
-├── agents/                       # Skills de los especialistas
+├── .claude/                      # Lo que Claude Code carga solo al arrancar
+│   ├── agents/                   # Subagentes invocables, uno por rol
+│   │   ├── finanzas.md
+│   │   ├── marketing.md
+│   │   ├── it.md
+│   │   ├── legal.md
+│   │   ├── operaciones.md
+│   │   └── aprendizaje.md
+│   ├── skills/
+│   │   └── cierre-de-sesion/     # Skill de ejemplo: guardar lo aprendido (con OK)
+│   └── settings.local.json.example
+│
+├── agents/                       # La persona completa de cada agente (7 secciones)
 │   ├── _TEMPLATE_agente.md
+│   ├── _TEMPLATE_subagente.md    # Como "enchufar" un agente a .claude/agents/
 │   ├── agente-finanzas.md
 │   ├── agente-marketing.md
 │   ├── agente-it.md
@@ -117,16 +155,26 @@ wat-framework-starter/
 │   ├── example_api_report.md
 │   └── example_approval_queue.md
 │
-├── tools/                        # Scripts de Python: la ejecucion
+├── tools/                        # Scripts: la ejecucion
 │   ├── config.py                 # Carga .env y expone rutas/claves
 │   ├── hello_tool.py             # Tool de ejemplo (prueba de humo)
 │   ├── api_client.py             # Cliente generico de API
 │   ├── write_vault_note.py       # Escribe notas al vault (con --dry-run)
-│   └── md_to_pdf.py              # Convierte markdown a PDF
+│   ├── md_to_pdf.py              # Convierte markdown a PDF
+│   ├── security_scan.py          # Busca secretos antes de compartir una carpeta
+│   └── orbita/                   # Órbita: la isla del notch (Mac)
+│       ├── install.sh            # Instala / desinstala todo en un paso
+│       ├── build.sh              # Compila la app (sin Xcode)
+│       ├── Orbita.swift          # La ventana transparente del notch
+│       ├── island.html           # Todo lo visual (tambien abre en Chrome)
+│       └── sensor/               # Mod de Claude Code que mide cada sesion
 │
 ├── docs/
 │   ├── SETUP.md                  # Guia de instalacion detallada
-│   └── MCP-INTEGRATIONS.md       # Conectar servicios via MCP
+│   ├── MCP-INTEGRATIONS.md       # Conectar servicios via MCP
+│   ├── SEGURIDAD.md              # Reglas de secretos y datos delicados
+│   ├── ORBITA.md                 # Como funciona e instala Órbita
+│   └── img/
 │
 ├── vault-template/               # Ejemplo del "segundo cerebro"
 │   ├── 00 Dashboard/
@@ -170,24 +218,31 @@ paso (Google OAuth, Meta, Shopify, etc.) revisa **[docs/SETUP.md](docs/SETUP.md)
 
 ## Como activar un agente
 
-Los agentes son especialistas. Los activas con una frase en lenguaje natural, y
-Claude carga su skill desde `agents/`, lee el contexto del vault y empieza a
-trabajar en ese rol.
+Los agentes son especialistas. Cada uno tiene dos archivos:
+
+- su **persona** completa en `agents/agente-<rol>.md` (quien es, que lee, que tools
+  usa, como analiza, que alertas levanta), y
+- su **enchufe** a Claude Code en `.claude/agents/<rol>.md`, que lo vuelve un
+  **subagente**: Claude le delega la tarea y el subagente trabaja con su propio
+  contexto, sin llenar tu conversacion. Al terminar te devuelve un resumen.
 
 ```
-Tu:  activa al agente de finanzas
-      → Claude lee agents/agente-finanzas.md, carga los KPIs del vault
-        y responde como tu CFO.
+Tu:  activa al agente de finanzas y haz el cierre del mes
+      → Claude delega al subagente `finanzas`, que lee agents/agente-finanzas.md,
+        carga los KPIs del vault, corre los tools y te devuelve el resumen.
 ```
 
-| Frase gatillo | Agente |
-|---|---|
-| "activa al agente de finanzas" | Finanzas (CFO) |
-| "activa al agente de marketing" | Marketing (performance) |
-| "activa al agente de IT" | IT (web, ERP, datos) |
-| "activa al agente legal" | Legal (contratos) |
-| "activa al agente de operaciones" | Operaciones (coordinacion) |
-| "activa al agente de aprendizaje" | Aprendizaje (mejora del sistema) |
+| Frase gatillo | Agente | Subagente |
+|---|---|---|
+| "activa al agente de finanzas" | Finanzas (CFO) | `finanzas` |
+| "activa al agente de marketing" | Marketing (performance) | `marketing` |
+| "activa al agente de IT" | IT (web, ERP, datos) | `it` |
+| "activa al agente legal" | Legal (contratos) | `legal` |
+| "activa al agente de operaciones" | Operaciones (coordinacion) | `operaciones` |
+| "activa al agente de aprendizaje" | Aprendizaje (mejora del sistema) | `aprendizaje` |
+
+Para crear uno nuevo: copia `agents/_TEMPLATE_agente.md` (la persona) y
+`agents/_TEMPLATE_subagente.md` (el enchufe), y **reinicia Claude Code**.
 
 ---
 
@@ -204,7 +259,49 @@ sesiones.
   tu aprobacion**. El flujo siempre es:
   `proponer → mostrar exactamente que se va a escribir → tu apruebas → se ejecuta`.
 
-Asi tu negocio acumula memoria en vez de empezar de cero cada vez.
+Asi tu negocio acumula memoria en vez de empezar de cero cada vez. La skill
+`.claude/skills/cierre-de-sesion/` hace justo eso: al decir *"cerremos"*, Claude
+junta lo aprendido, te muestra el texto exacto y solo escribe lo que apruebes.
+
+---
+
+## Órbita: tu uso de Claude Code, en vivo
+
+![Órbita, el panel completo (datos de demostracion)](docs/img/orbita-panel.png)
+
+Una isla en el notch del Mac que te muestra, sin cambiar de pantalla, **cuanto te
+queda** de la ventana de 5 horas y de la semana, **a que ritmo vas** (y a que hora
+se agota si sigues asi), **que hacen tus sesiones** y **que agentes estan
+trabajando**. Cuando una sesion necesita tu aprobacion, te avisa en las alas del
+notch y un clic te lleva a esa ventana.
+
+![Órbita en reposo](docs/img/orbita-reposo.png)
+
+```bash
+tools/orbita/install.sh           # Mac con macOS 14+; se desinstala con --uninstall
+```
+
+Para verla sin instalar nada, abre `tools/orbita/island.html` en Chrome: arranca en
+modo demo. Todo lo nuevo esta explicado en **[docs/ORBITA.md](docs/ORBITA.md)**: como
+funciona, que datos anota (y cuales nunca) y como personalizar tu constelacion de
+agentes.
+
+---
+
+## Seguridad primero
+
+Claude Code corre en tu computadora, pero **el modelo corre en la nube**: todo lo
+que Claude lee viaja a procesarse. Por eso el `CLAUDE.md` arranca con un protocolo
+de seguridad que Claude lee en cada sesion:
+
+- Los secretos viven **solo en `.env`**. Claude usa el *nombre* de la variable,
+  nunca el valor, y nunca se pegan en el chat.
+- Antes de compartir cualquier carpeta: `python3 tools/security_scan.py`. Si sale
+  un 🔴 critico, no se comparte.
+- Lo mas delicado se procesa local; lo demas, minimizado y redactado.
+
+Reglas completas y ajustes de privacidad recomendados:
+**[docs/SEGURIDAD.md](docs/SEGURIDAD.md)**.
 
 ---
 
@@ -214,6 +311,10 @@ Asi tu negocio acumula memoria en vez de empezar de cero cada vez.
   primeros pasos.
 - **[docs/MCP-INTEGRATIONS.md](docs/MCP-INTEGRATIONS.md)** — como conectar
   servicios externos via MCP (Model Context Protocol).
+- **[docs/SEGURIDAD.md](docs/SEGURIDAD.md)** — secretos, datos delicados y el
+  escaner antes de compartir.
+- **[docs/ORBITA.md](docs/ORBITA.md)** — la isla del notch: como funciona,
+  privacidad, instalacion y personalizacion.
 
 ---
 
@@ -248,6 +349,14 @@ can compare ad spend against real sales, ERP cost against store price, and bank
 flow against your books. A markdown **vault** acts as a persistent "second brain":
 Claude reads it at the start of each session and writes back only with your
 explicit approval.
+
+**New (Nov 2026):** **Órbita**, a macOS notch "island" that shows your Claude Code
+usage live (5-hour and weekly windows, pace forecast, open sessions, active
+subagents), fed by a small Claude Code mod that records only numbers, times and
+names, never your messages (`tools/orbita/install.sh`, see `docs/ORBITA.md`).
+Also new: invocable subagents in `.claude/agents/`, an example skill in
+`.claude/skills/`, and a security protocol with a secret scanner
+(`tools/security_scan.py`, see `docs/SEGURIDAD.md`).
 
 Built for **non-programmer founders**. Clone it (or hit *Use this template*),
 create a virtualenv, install requirements, copy `.env.example` to `.env`, and run

@@ -38,6 +38,8 @@ Todo tool en esta carpeta sigue el mismo patron para que sea predecible:
 | `api_client.py` | Cliente REST generico: Bearer auth, timeouts, reintentos con backoff (429/5xx) y paginacion por cursor. |
 | `write_vault_note.py` | Convierte el JSON de un tool en una nota de Obsidian con frontmatter (plantillas: `snapshot`, `report`, `json`). |
 | `md_to_pdf.py` | Convierte Markdown a PDF (Chrome headless) o HTML como fallback; inserta un logo opcional. |
+| `security_scan.py` | Escaner de secretos antes de compartir una carpeta: archivos de credenciales, llaves incrustadas (Anthropic, OpenAI, Meta, Shopify, Google, GitHub...) y, con `--pii`, correos e identificaciones. Muestra todo redactado. Sale con `2` si hay criticos. Solo stdlib. |
+| `orbita/` | **Órbita**: isla en el notch del Mac que muestra el uso de Claude Code en vivo (app Swift + mod de Claude Code). Se instala con `orbita/install.sh`. Ver [docs/ORBITA.md](../docs/ORBITA.md). |
 
 ## Como correr un tool
 

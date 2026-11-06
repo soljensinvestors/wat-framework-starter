@@ -21,3 +21,11 @@ assets/brand/*.jpg
 
 # === Configuracion local de Claude Code (no compartir) ===
 .claude/settings.local.json
+
+# === Mas credenciales que nunca se versionan ===
+service_account.json
+client_secret.json
+*.pem
+*.key
+*.p12
+*.pfx

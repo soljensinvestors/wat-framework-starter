@@ -1,0 +1,986 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Órbita</title>
+<style>
+:root{
+  --ink:#F0EEE6; --ink2:rgba(240,238,230,.64); --ink3:rgba(240,238,230,.38); --ink4:rgba(240,238,230,.13); --line:rgba(240,238,230,.07);
+  --clay:#D97757; --clay-deep:#A9482A; --clay-soft:#F4B08F;
+  --ok:#9CC5A1; --warn:#F2B544; --crit:#F2555A;
+  --spring:cubic-bezier(.32,1.28,.4,1); --ease:cubic-bezier(.2,.8,.2,1);
+  --serif:ui-serif,"New York",Georgia,serif;
+  --mono:ui-monospace,"SF Mono",Menlo,monospace;
+  --round:ui-rounded,"SF Pro Rounded",system-ui,sans-serif;
+  --nw:185px; --nh:32px; --wing:86px; --lw:120px;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:800px;height:620px;overflow:hidden;background:transparent}
+body{color:var(--ink);font:12px/1.35 var(--round);-webkit-font-smoothing:antialiased;-webkit-user-select:none;user-select:none;cursor:default;font-variant-numeric:tabular-nums}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+body.qa{background:radial-gradient(120% 90% at 28% 0%,#43506a,#1c2433 55%,#0b0e15)}
+body.qa::before{content:'';position:absolute;left:0;right:0;top:0;height:var(--nh);background:rgba(20,22,28,.6)}
+
+/* ── La isla ───────────────────────────────────────────── */
+#island{position:absolute;top:0;left:50%;transform:translateX(-50%);
+  width:calc(var(--nw) + 2*var(--wing));height:calc(var(--nh) + 6px);
+  background:#000;border-radius:0 0 18px 18px;
+  transition:width .62s var(--spring),height .62s var(--spring),border-radius .5s var(--ease),box-shadow 1s var(--ease)}
+#island::before,#island::after{content:'';position:absolute;top:0;width:10px;height:10px;pointer-events:none}
+#island::before{right:100%;background:radial-gradient(circle at 0 100%,transparent 9.5px,#000 10px)}
+#island::after{left:100%;background:radial-gradient(circle at 100% 100%,transparent 9.5px,#000 10px)}
+#island.s-hidden{width:var(--nw);height:var(--nh);border-radius:0 0 10px 10px}
+#island.s-live{width:calc(var(--nw) + 2*var(--lw))}
+#island.s-open.working{box-shadow:0 16px 50px -18px rgba(217,119,87,.6),0 0 0 .5px rgba(217,119,87,.16)}
+#island.s-open{width:724px;height:calc(var(--nh) + 546px);border-radius:0 0 38px 38px}
+#island.working{box-shadow:0 8px 22px -12px rgba(217,119,87,.6),0 0 0 .5px rgba(217,119,87,.16)}
+#island.s-live.lv-need{box-shadow:0 6px 16px -9px rgba(217,119,87,.9),0 0 0 .5px rgba(217,119,87,.35)}
+.clip{position:absolute;inset:0;border-radius:inherit;overflow:hidden}
+
+/* barra superior: alas a cada lado del notch */
+.bar{position:absolute;top:0;left:0;right:0;height:var(--nh);display:flex;align-items:center}
+.wing{position:relative;flex:1;display:flex;align-items:center;gap:7px;min-width:0;white-space:nowrap;transition:opacity .3s}
+.wing.L{padding-left:16px}
+.wing.R{padding-right:16px;justify-content:flex-end}
+.gap{width:var(--nw);flex:none}
+.s-hidden .wing{opacity:0}
+.s-open .wing.L{padding-left:26px}.s-open .wing.R{padding-right:26px}
+.spark{width:15px;height:15px;flex:none;color:var(--ink3);transition:color .5s}
+.working .spark{color:var(--clay);animation:spin 2.8s linear infinite;filter:drop-shadow(0 0 5px rgba(217,119,87,.8))}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes blink{50%{opacity:.25}}
+.pv{font:600 12px var(--mono);letter-spacing:-.01em}
+.pv small{font-size:9px;color:var(--ink3);font-weight:500;margin-left:1px}
+.pv i{font-style:normal;color:var(--ink3);margin-right:4px;font-weight:500}
+.brand,.clock{display:none}
+.brand{font:italic 14px var(--serif);color:var(--ink);letter-spacing:.01em}
+.brand b{font:500 8.5px var(--mono);letter-spacing:.24em;color:var(--ink3);margin-left:9px;font-style:normal}
+.clock{font:500 11px var(--mono);color:var(--ink2)}
+.s-open .brand,.s-open .clock{display:inline}
+.s-open .po,.s-live .po{display:none}
+.mark{width:7px;height:7px;flex:none;background:var(--ok);border-radius:50%}
+.pace-warn .mark{background:var(--warn);border-radius:0;clip-path:polygon(50% 0,100% 100%,0 100%)}
+.pace-crit .mark{background:var(--crit);border-radius:0;clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%);animation:blink 1.1s ease-in-out infinite}
+.pace-none .mark{background:var(--ink4)}
+
+/* aviso lateral: vive en las alas, nunca baja de la barra de menú */
+.live-l,.live-r{position:absolute;display:flex;align-items:center;gap:7px;max-width:196px;opacity:0;pointer-events:none;white-space:nowrap}
+.live-r{right:16px}
+.s-live .live-l,.s-live .live-r{position:static;opacity:1}
+.s-live .live-l{animation:fromNotchL .55s var(--ease) .12s both}
+.s-live .live-r{animation:fromNotchR .55s var(--ease) .12s both}
+@keyframes fromNotchL{from{opacity:0;transform:translateX(18px)}}
+@keyframes fromNotchR{from{opacity:0;transform:translateX(-18px)}}
+#lvTitle{font:600 12px var(--round);color:var(--ink);overflow:hidden;text-overflow:ellipsis}
+#lvDetail{font:500 11px var(--mono);color:var(--ink2);overflow:hidden;text-overflow:ellipsis}
+.lv-need #lvDetail{color:var(--clay-soft)}
+.lv-ic{flex:none;display:grid;place-items:center;font:600 12px var(--round)}
+.lv-need .lv-ic{width:9px;height:9px;margin:0 2px;border-radius:50%;background:var(--clay);animation:beacon 1.4s var(--ease) infinite}
+@keyframes beacon{from{box-shadow:0 0 0 0 rgba(217,119,87,.8)}to{box-shadow:0 0 0 8px rgba(217,119,87,0)}}
+.lv-agent .lv-ic{width:17px;height:17px;border-radius:50%;background:radial-gradient(circle at 38% 32%,var(--clay-soft),var(--clay) 50%,var(--clay-deep));color:#1d0e07;font:500 9px var(--serif);box-shadow:0 0 10px rgba(217,119,87,.7)}
+.lv-done .lv-ic{color:var(--ok)}
+.lv-warn .lv-ic{color:var(--warn);font-size:10px}
+.lv-crit .lv-ic{color:var(--crit);font-size:10px}
+.lv-reset .lv-ic{color:var(--clay)}
+.lv-reset .lv-ic .spark{color:var(--clay);animation:spin 3s linear infinite}
+
+/* la "barbilla": uso de 5 h vs. tiempo transcurrido, en una línea */
+.horizon{position:absolute;left:22px;right:22px;top:calc(var(--nh) + 1px);height:2px;border-radius:2px;background:var(--ink4);transition:opacity .25s}
+.horizon .fill,.horizon .over{position:absolute;top:0;bottom:0;border-radius:2px;transition:width .8s var(--ease),left .8s var(--ease)}
+.horizon .fill{left:0;background:linear-gradient(90deg,var(--clay-deep),var(--clay),var(--clay-soft),var(--clay));background-size:200% 100%}
+.working .horizon .fill{animation:flow 1.6s linear infinite}
+@keyframes flow{to{background-position:-200% 0}}
+.horizon .over{background:var(--warn)}
+.pace-crit .horizon .over{background:var(--crit)}
+.horizon .tick{position:absolute;top:-2px;width:2px;height:6px;margin-left:-1px;border-radius:1px;background:#fff;box-shadow:0 0 6px rgba(255,255,255,.8);transition:left .8s var(--ease)}
+.pace-none .horizon .tick{display:none}
+.s-open .horizon,.s-hidden .horizon{opacity:0}
+.ignite{position:absolute;left:50%;top:calc(var(--nh) - 2px);height:2px;width:0;transform:translateX(-50%);background:linear-gradient(90deg,transparent,var(--clay-soft),#fff,var(--clay-soft),transparent);opacity:0;pointer-events:none}
+.boot .ignite{animation:ignite 1.2s var(--ease) forwards}
+@keyframes ignite{0%{width:0;opacity:0}25%{opacity:1}100%{width:100%;opacity:0}}
+.wave{position:absolute;inset:0;pointer-events:none;background:linear-gradient(100deg,transparent 32%,rgba(244,176,143,.32) 48%,rgba(255,255,255,.18) 52%,transparent 68%);transform:translateX(-110%)}
+.waving .wave{animation:wave 1.5s var(--ease)}
+@keyframes wave{to{transform:translateX(110%)}}
+
+/* ── Panel abierto ─────────────────────────────────────── */
+.open{position:absolute;left:0;right:0;top:var(--nh);bottom:0;padding:4px 26px 16px;display:flex;flex-direction:column;gap:12px;opacity:0;pointer-events:none;transition:opacity .12s}
+.s-open .open{opacity:1;pointer-events:auto;transition:opacity .3s .12s}
+.s-open .open>*{animation:rise .6s var(--ease) both}
+.s-open .open>:nth-child(2){animation-delay:.05s}.s-open .open>:nth-child(3){animation-delay:.1s}
+.s-open .open>:nth-child(4){animation-delay:.15s}.s-open .open>:nth-child(5){animation-delay:.2s}.s-open .open>:nth-child(6){animation-delay:.25s}
+@keyframes rise{from{opacity:0;transform:translateY(8px)}}
+.lbl{font:500 9px var(--mono);letter-spacing:.22em;text-transform:uppercase;color:var(--ink3)}
+.muted{color:var(--ink3)}
+
+.ticker{display:flex;align-items:center;gap:9px;height:26px;padding-bottom:6px;border-bottom:1px solid var(--line);font:500 10.5px var(--mono);color:var(--ink2)}
+.ticker>i{width:6px;height:6px;border-radius:50%;background:var(--ink3);flex:none}
+.ticker.k-work>i,.ticker.k-agent>i{background:var(--clay);box-shadow:0 0 8px var(--clay)}
+.ticker.k-need>i{background:var(--clay);animation:blink .6s steps(2) infinite}
+.ticker.k-warn>i{background:var(--warn)}.ticker.k-crit>i{background:var(--crit)}.ticker.k-done>i,.ticker.k-reset>i{background:var(--ok)}
+.ticker time{color:var(--ink3)}
+#ticker{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tag{font:600 8.5px var(--mono);letter-spacing:.2em;color:var(--clay);border:1px solid rgba(217,119,87,.45);border-radius:4px;padding:2px 6px}
+.tag.live{color:var(--ok);border-color:rgba(156,197,161,.45)}
+
+.hero{display:grid;grid-template-columns:210px 1fr;gap:30px;align-items:center}
+#rx{width:210px;height:210px;display:block}
+.legend{display:flex;justify-content:center;gap:12px;margin-top:2px;font:500 8.5px var(--mono);color:var(--ink3);letter-spacing:.06em}
+.legend i{display:inline-block;width:12px;height:2px;border-radius:2px;vertical-align:middle;margin-right:5px}
+.legend .l5{background:var(--clay)}.legend .lt{width:5px;height:5px;border-radius:50%;background:#fff}.legend .lw{background:var(--ink)}
+.readout{display:flex;flex-direction:column;min-width:0}
+.big{display:flex;align-items:baseline;gap:5px;margin-top:6px}
+.big .n{font:300 66px/.88 var(--serif);letter-spacing:-.035em}
+.big small{font:300 26px var(--serif);color:var(--ink2)}
+.big em{font:italic 14px var(--serif);color:var(--ink3);margin-left:8px}
+.reset{font:500 11px var(--mono);color:var(--ink2);margin-top:10px}
+.reset b{color:var(--ink);font-weight:600}
+.pace{margin-top:16px}
+.pace-head{display:flex;align-items:center;gap:10px}
+.pace-head .pv2{font:400 22px/1 var(--serif)}
+.chip{font:600 9.5px var(--mono);letter-spacing:.05em;padding:3px 8px;border-radius:99px;border:1px solid var(--ink4);color:var(--ink2)}
+.chip.ok{color:var(--ok);border-color:rgba(156,197,161,.4)}
+.chip.warn{color:var(--warn);border-color:rgba(242,181,68,.45)}
+.chip.crit{color:var(--crit);border-color:rgba(242,85,90,.5)}
+.gauge{position:relative;height:14px;margin-top:9px}
+.gauge .track{position:absolute;left:0;right:0;top:5px;height:3px;border-radius:3px;background:linear-gradient(90deg,rgba(240,238,230,.08),rgba(240,238,230,.2))}
+.gauge .one{position:absolute;left:50%;top:1px;width:1px;height:11px;background:var(--ink3)}
+.gauge .needle{position:absolute;top:0;width:3px;height:13px;margin-left:-1.5px;border-radius:2px;background:var(--ok);box-shadow:0 0 10px var(--ok);transition:left .7s var(--spring),background .4s,box-shadow .4s}
+.gauge .needle.warn{background:var(--warn);box-shadow:0 0 10px var(--warn)}
+.gauge .needle.crit{background:var(--crit);box-shadow:0 0 12px var(--crit)}
+.gauge .needle.none{background:var(--ink4);box-shadow:none}
+.scale{display:flex;justify-content:space-between;font:500 8.5px var(--mono);color:var(--ink3);margin-top:3px}
+.forecast{font:italic 14px/1.4 var(--serif);color:var(--ink);margin-top:10px}
+.forecast b{font:600 11.5px var(--mono)}
+.forecast .hint{display:block;font:500 10px var(--mono);color:var(--ink3);font-style:normal;margin-top:3px}
+
+.weekrow{display:grid;grid-template-columns:1fr auto 190px;gap:28px;align-items:end;padding-top:10px;border-top:1px solid var(--line)}
+.week-head{display:flex;align-items:baseline;gap:10px}
+.week-head .wv{font:400 22px/1 var(--serif)}
+.wbar{height:3px;border-radius:3px;background:var(--ink4);margin-top:9px;position:relative;overflow:hidden}
+.wbar i{position:absolute;left:0;top:0;bottom:0;background:var(--ink);border-radius:3px;transition:width .8s var(--ease)}
+.wr{font:500 10px var(--mono);color:var(--ink3);margin-top:7px}
+.days{display:flex;gap:7px;align-items:flex-end;height:46px}
+.d{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:5px;width:13px;height:100%}
+.d i{width:6px;border-radius:3px 3px 1px 1px;background:var(--ink3);transition:height .8s var(--ease)}
+.d.today i{background:var(--clay);box-shadow:0 0 8px rgba(217,119,87,.6)}
+.d.future i,.d.nodata i{background:var(--ink4)}
+.d.nodata i{background:repeating-linear-gradient(0deg,var(--ink4) 0 2px,transparent 2px 4px)}
+.d span{font:500 8.5px var(--mono);color:var(--ink3)}
+.d.today span{color:var(--ink)}
+.budget{display:flex;flex-direction:column;gap:5px;font:500 10px var(--mono);color:var(--ink3)}
+.budget b{font:400 22px/1 var(--serif);color:var(--ink)}
+.budget b small{font:500 10px var(--mono);color:var(--ink2);margin-left:5px}
+
+.sec-head{display:flex;align-items:center;gap:10px;margin-bottom:5px}
+.sec-head .muted{font:500 10px var(--mono)}
+.ses{display:grid;grid-template-columns:8px 58px 156px 66px 70px 1fr auto;align-items:center;gap:10px;height:21px;font:500 10.5px var(--mono);color:var(--ink2)}
+.ses .sd{width:6px;height:6px;border-radius:50%;background:var(--ink4)}
+.ses.working .sd{background:var(--clay);box-shadow:0 0 8px var(--clay);animation:blink 1.4s ease-in-out infinite}
+.ses.waiting .sd{background:var(--clay);animation:blink .6s steps(2) infinite}
+.ses .proj{color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ses .ctx{display:flex;align-items:center;gap:6px}
+.ses .ctx i{position:relative;width:32px;height:3px;border-radius:3px;background:var(--ink4);overflow:hidden}
+.ses .ctx b{position:absolute;left:0;top:0;bottom:0;background:var(--ink2);border-radius:3px;transition:width .6s var(--ease)}
+.ses .ctx em{font-style:normal;color:var(--ink3)}
+.ses .act{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink3)}
+.ses.working .act{color:var(--ink2)}
+.ses.waiting .act{color:var(--clay-soft)}
+.ses .go{display:none;padding:2px 9px;border-radius:99px;background:var(--ink);color:#000;font:600 10px var(--round)}
+.ses.waiting .go{display:block}
+.ses-empty{height:63px;display:flex;align-items:center;font:italic 13px var(--serif);color:var(--ink3)}
+
+.c-row{position:relative;display:grid;grid-template-columns:repeat(var(--n,9),1fr);margin-top:2px}
+.c-row::before{content:'';position:absolute;left:3%;right:3%;top:14px;height:1px;background:linear-gradient(90deg,transparent,var(--ink4) 8%,var(--ink4) 92%,transparent)}
+.ag{position:relative;display:flex;flex-direction:column;align-items:center;gap:6px}
+.ag-n{position:relative;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:#000;border:1px solid var(--ink4);font:400 12px var(--serif);color:var(--ink3);transition:background .5s,border-color .5s,color .5s,box-shadow .5s}
+.ag span{font:500 7.5px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--ink3);transition:color .5s}
+.ag .cnt{position:absolute;top:-5px;left:calc(50% + 10px);font:600 8px var(--mono);color:var(--ink2)}
+.ag.used .ag-n{border-color:var(--ink3);color:var(--ink2)}
+.ag.on .ag-n{background:radial-gradient(circle at 38% 32%,var(--clay-soft),var(--clay) 50%,var(--clay-deep));border-color:transparent;color:#1d0e07;box-shadow:0 0 18px rgba(217,119,87,.8)}
+.ag.on .ag-n::after{content:'';position:absolute;inset:-5px;border-radius:50%;border:1px dashed rgba(244,176,143,.75);animation:spin 5s linear infinite}
+.ag.on span{color:var(--ink)}
+
+footer{display:flex;align-items:center;gap:12px;margin-top:auto;padding-top:10px;border-top:1px solid var(--line);font:500 10.5px var(--mono);color:var(--ink2)}
+footer b{color:var(--ink);font-weight:600}
+#oToday{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#quit{width:22px;height:22px;border-radius:50%;color:var(--ink3);border:1px solid var(--ink4);font-size:11px;line-height:20px}
+</style>
+</head>
+<body>
+<div id="island" class="s-hidden pace-none">
+  <div class="clip">
+    <div class="bar">
+      <div class="wing L">
+        <span id="spark" class="po"></span><span class="pv po" id="pPct"></span>
+        <span class="live-l"><i class="lv-ic" id="lvIcon"></i><b id="lvTitle"></b></span>
+        <span class="brand">Órbita<b>CLAUDE CODE</b></span>
+      </div>
+      <div class="gap"></div>
+      <div class="wing R">
+        <span class="pv po" id="pCd"></span><i class="mark po"></i>
+        <span class="live-r"><span id="lvDetail"></span></span>
+        <span class="clock" id="oClock"></span>
+      </div>
+    </div>
+    <div class="horizon"><i class="fill" id="hFill"></i><i class="over" id="hOver"></i><i class="tick" id="hTick"></i></div>
+    <div class="ignite"></div>
+
+    <section class="open">
+      <div class="ticker" id="tickerBox"><i></i><span id="ticker"></span><span class="tag" id="modeTag">DEMO</span></div>
+
+      <div class="hero">
+        <div>
+          <canvas id="rx" width="420" height="420"></canvas>
+          <div class="legend"><span><i class="l5"></i>uso 5 h</span><span><i class="lt"></i>tiempo</span><span><i class="lw"></i>semana</span></div>
+        </div>
+        <div class="readout">
+          <div class="lbl">Ventana de 5 horas</div>
+          <div class="big"><span class="n" id="oPct">—</span><small>%</small><em>usado</em></div>
+          <div class="reset">reinicia <b id="oReset">—</b> · faltan <b id="oCount">—</b></div>
+          <div class="pace">
+            <div class="pace-head"><span class="lbl">Ritmo</span><span class="pv2" id="oPace">—</span><span class="chip" id="oChip"></span></div>
+            <div class="gauge"><i class="track"></i><i class="one"></i><i class="needle" id="oNeedle"></i></div>
+            <div class="scale"><span>0×</span><span>1× · justo al reinicio</span><span>2×</span></div>
+            <p class="forecast" id="oForecast"></p>
+          </div>
+        </div>
+      </div>
+
+      <div class="weekrow">
+        <div>
+          <div class="week-head"><span class="lbl">Semana</span><span class="wv" id="oWeek">—</span></div>
+          <div class="wbar"><i id="oWeekFill"></i></div>
+          <div class="wr" id="oWeekReset"></div>
+        </div>
+        <div class="days" id="oDays"></div>
+        <div class="budget"><span class="lbl">Cupo diario</span><b id="oBudget">—</b><span id="oBudgetNote"></span></div>
+      </div>
+
+      <div>
+        <div class="sec-head"><span class="lbl">Sesiones</span><span class="muted" id="oSesSum"></span></div>
+        <div id="oSessions"></div>
+      </div>
+
+      <div>
+        <div class="sec-head"><span class="lbl">Constelación</span><span class="muted" id="oAgSum"></span></div>
+        <div class="c-row" id="oAgents"></div>
+      </div>
+
+      <footer><span class="lbl">Hoy</span><span id="oToday"></span><button id="quit" title="Cerrar Órbita">⏻</button></footer>
+    </section>
+    <div class="wave"></div>
+  </div>
+</div>
+
+<script>
+(() => {
+'use strict';
+const $ = s => document.querySelector(s);
+const island = $('#island');
+const native = !!(window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.orbita);
+const post = m => { if (native) window.webkit.messageHandlers.orbita.postMessage(m); };
+window.addEventListener('error', e => post({ type: 'log', msg: `${e.message} (línea ${e.lineno})` }));
+
+// ── utilidades ───────────────────────────────────────────
+const TAU = Math.PI * 2, A0 = -Math.PI / 2;
+const H5 = 5 * 3600e3, DAY = 86400e3, D7 = 7 * DAY;
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const waitFor = (fn, max) => new Promise(r => { const t0 = Date.now(); const iv = setInterval(() => { if (fn() || Date.now() - t0 > max) { clearInterval(iv); r(); } }, 120); });
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const int = n => Math.round(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+const dec = (n, d = 1) => n.toFixed(d).replace('.', ',');
+const pad = n => String(n).padStart(2, '0');
+const hm = t => new Date(t).toLocaleTimeString('es-CR', { hour: 'numeric', minute: '2-digit' });
+const hms = t => new Date(t).toLocaleTimeString('es-CR', { hour: 'numeric', minute: '2-digit', second: '2-digit' });
+const startOfDay = t => { const d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTime(); };
+const DAYS = ['D', 'L', 'K', 'M', 'J', 'V', 'S'];
+function clock(ms, secs) {
+  ms = Math.max(0, ms);
+  const h = Math.floor(ms / 3600e3), m = Math.floor(ms % 3600e3 / 60e3), s = Math.floor(ms % 60e3 / 1e3);
+  return secs ? `${h}:${pad(m)}:${pad(s)}` : `${h}:${pad(m)}`;
+}
+function dur(ms) {
+  const h = Math.floor(ms / 3600e3), m = Math.floor(ms % 3600e3 / 60e3), s = Math.round(ms % 60e3 / 1e3);
+  if (h) return `${h} h ${m} min`;
+  return m ? (s && m < 10 ? `${m} min ${s} s` : `${m} min`) : `${s} s`;
+}
+const SURF = { vscode: 'VS Code', terminal: 'Terminal', desktop: 'Desktop', mobile: 'Móvil' };
+const BUNDLE = { vscode: 'com.microsoft.VSCode', terminal: 'com.apple.Terminal', desktop: 'com.anthropic.claudefordesktop' };
+const appName = s => SURF[s] || 'Headless';
+function modelName(id) {
+  const m = /claude-([a-z]+)-(\d+)-(\d+)/.exec(id || '');
+  return m ? `${m[1][0].toUpperCase()}${m[1].slice(1)} ${m[2]}.${m[3]}` : (id || '—');
+}
+
+// ── la chispa (misma geometría en la isla y en el reactor) ─
+const RAYS = Array.from({ length: 12 }, (_, i) => ({ a: i / 12 * TAU, l: (i % 2 ? .72 : 1) * (1 + .07 * Math.sin(i * 2.7)), w: i % 2 ? .16 : .2 }));
+function sparkSVG(cls = 'spark') {
+  const r0 = 2.6, r1 = 9.4, p = (a, r) => `${(Math.cos(a) * r).toFixed(2)} ${(Math.sin(a) * r).toFixed(2)}`;
+  const d = RAYS.map(r => `M${p(r.a - r.w, r0)}L${p(r.a, r1 * r.l)}L${p(r.a + r.w, r0)}Z`).join('');
+  return `<svg viewBox="-10 -10 20 20" class="${cls}"><path d="${d}" fill="currentColor"/><circle r="${r0 * 1.2}" fill="currentColor"/></svg>`;
+}
+$('#spark').innerHTML = sparkSVG();
+
+// ── tu equipo de agentes (subagent_type → nombre en la constelación) ─
+// Son los de .claude/agents/ más los que trae Claude Code. Si creás un agente nuevo,
+// agregalo acá con el mismo `name` de su archivo y volvé a correr build.sh.
+// Los que no estén en la lista igual se cuentan, como "agentes genéricos".
+const AGENTS = [
+  ['finanzas', 'Finanzas', 'F', 'CFO'], ['marketing', 'Marketing', 'M', 'Performance'],
+  ['it', 'IT', 'IT', 'Sistemas'], ['legal', 'Legal', 'L', 'Contratos'],
+  ['operaciones', 'Operaciones', 'O', 'Coordinación'], ['aprendizaje', 'Aprendizaje', 'Σ', 'Mejora continua'],
+  ['Explore', 'Explorador', 'E', 'Búsqueda'], ['Plan', 'Arquitecto', 'P', 'Planes'],
+  ['general-purpose', 'Multiuso', 'G', 'General'],
+].map(([id, name, ini, role]) => ({ id, name, ini, role }));
+const AG = Object.fromEntries(AGENTS.map(a => [a.id, a]));
+
+// ── estado (lo llenan los datos reales o la demo) ────────
+const S = {
+  five: { used: null, resetsAt: null }, week: { used: null, resetsAt: null }, weekDays: [],
+  sessions: [], agents: {}, others: 0, today: { workMs: 0, tools: 0, subagents: 0, usd: 0 }, working: false,
+};
+let DEMO = false;
+
+function metrics(now = Date.now()) {
+  const f = S.five, has5 = f.used !== null && !!f.resetsAt;
+  const start = has5 ? f.resetsAt - H5 : now, used = f.used ?? 0;
+  const el = has5 ? clamp((now - start) / H5, 0, 1) : 0;
+  const pace = has5 && el > .03 && used > .3 ? (used / 100) / el : null;
+  let status = pace === null ? 'none' : pace > 1.25 ? 'crit' : pace > 1 ? 'warn' : 'ok';
+  if (used >= 95) status = 'crit';
+  const w = S.week, hasW = w.used !== null && !!w.resetsAt;
+  const wStart = hasW ? w.resetsAt - D7 : startOfDay(now) - ((new Date(now).getDay() + 6) % 7) * DAY;
+  const wDaysLeft = hasW ? Math.max((w.resetsAt - now) / DAY, .25) : null;
+  return {
+    has5, hasW, start, el, used, pace, status,
+    exhaustAt: pace && pace > 1 ? start + (now - start) * 100 / used : null,
+    freeAtReset: pace && pace <= 1 ? 100 - used / el : null,
+    toReset: has5 ? f.resetsAt - now : null,
+    wStart, wDaysLeft, budget: hasW ? (100 - w.used) / wDaysLeft : null,
+    todayIdx: clamp(Math.floor((now - wStart) / DAY), 0, 6),
+  };
+}
+
+// ── vistas: hidden → pill ↔ live (aviso lateral) ↔ open (hover) ─
+let view = 'hidden', base = 'hidden', hoverOn = false, introShow = false, forced = null;
+let alertCur = null, alertQ = [], alertTimer = 0, hoverTimer = 0;
+const KINDS = ['need', 'agent', 'done', 'warn', 'crit', 'reset'];
+
+function decide() {
+  const v = forced || (introShow ? 'open' : hoverOn ? 'open' : alertCur ? 'live' : base);
+  if (v === view) return;
+  if (v === 'open') rx.intro = 0;
+  view = v;
+  island.classList.remove('s-hidden', 's-pill', 's-live', 's-open');
+  void island.offsetWidth;   // así la entrada lateral se repite con cada aviso nuevo
+  island.classList.add('s-' + v);
+  render();
+}
+
+// Abrir el panel pide una pausa breve: pasar el mouse rumbo a las pestañas no lo despliega.
+function hover(on) {
+  clearTimeout(hoverTimer);
+  hoverTimer = setTimeout(() => { hoverOn = on; decide(); }, on ? (alertCur ? 450 : 260) : 300);
+}
+
+function setTicker(text, kind = 'info') {
+  $('#tickerBox').className = 'ticker k-' + kind;
+  $('#ticker').innerHTML = `<time>${hm(Date.now())}</time> · ${esc(text)}`;
+}
+
+function pushAlert(a) {
+  setTicker(a.tick || `${a.title} · ${a.detail}`, a.kind);
+  if (hoverOn && a.kind !== 'need') return;
+  if (alertCur) {
+    if (a.key && (alertCur.key === a.key || alertQ.some(x => x.key === a.key))) return;
+    alertQ.push(a);
+    if (alertQ.length > 4) alertQ.splice(alertQ.findIndex(x => x.kind !== 'need'), 1);
+    return;
+  }
+  showAlert(a);
+}
+function showAlert(a) {
+  alertCur = a;
+  island.classList.remove(...KINDS.map(k => 'lv-' + k));
+  island.classList.add('lv-' + a.kind);
+  $('#lvIcon').innerHTML = a.kind === 'reset' ? sparkSVG() : esc(a.icon || '');
+  $('#lvTitle').textContent = a.title;
+  $('#lvDetail').textContent = a.detail;
+  const w = Math.max($('.live-l').scrollWidth, $('.live-r').scrollWidth);
+  document.documentElement.style.setProperty('--lw', clamp(w + 30, 96, 214) + 'px');
+  if (view === 'live') { view = ''; }   // reinicia la entrada lateral al cambiar de aviso
+  decide();
+  clearTimeout(alertTimer);
+  if (a.ms) alertTimer = setTimeout(() => dismissAlert(), a.ms);
+}
+function dismissAlert(key) {
+  if (key && (!alertCur || alertCur.key !== key)) { alertQ = alertQ.filter(x => x.key !== key); return; }
+  if (!alertCur) return;
+  clearTimeout(alertTimer);
+  alertCur = null;
+  decide();
+  const next = alertQ.shift();
+  if (next) setTimeout(() => alertCur ? alertQ.unshift(next) : showAlert(next), 380);
+}
+
+// ── render ───────────────────────────────────────────────
+function render() {
+  const m = metrics(), now = Date.now();
+  island.classList.toggle('working', S.working);
+  island.classList.remove('pace-ok', 'pace-warn', 'pace-crit', 'pace-none');
+  island.classList.add('pace-' + m.status);
+
+  // isla en reposo
+  $('#pPct').innerHTML = S.five.used === null ? '—' : `${Math.round(m.used)}<small>%</small>`;
+  $('#pCd').innerHTML = `<i>↻</i>${m.has5 ? clock(m.toReset) : S.five.used === 0 ? 'nueva' : '—'}`;
+  const safe = m.has5 ? Math.min(m.used, m.el * 100) : 0;
+  $('#hFill').style.width = safe + '%';
+  $('#hOver').style.left = safe + '%';
+  $('#hOver').style.width = (m.has5 ? Math.max(0, m.used - safe) : 0) + '%';
+  $('#hTick').style.left = m.el * 100 + '%';
+  if (view !== 'open') return;
+
+  // panel
+  $('#oClock').textContent = hms(now);
+  $('#oPct').textContent = S.five.used === null ? '—' : Math.round(m.used);
+  $('#oReset').textContent = m.has5 ? hm(S.five.resetsAt) : '—';
+  $('#oCount').textContent = m.has5 ? clock(m.toReset, true) : '—';
+  const chips = { ok: '● Sostenible', warn: '▲ Al límite', crit: m.used >= 95 ? '◆ Casi sin cupo' : '◆ Se agota antes', none: '○ Midiendo' };
+  $('#oPace').textContent = m.pace === null ? '—' : dec(m.pace) + '×';
+  $('#oChip').className = 'chip ' + m.status;
+  $('#oChip').textContent = chips[m.status];
+  $('#oNeedle').className = 'needle ' + m.status;
+  $('#oNeedle').style.left = clamp((m.pace || 0) / 2, 0, 1) * 100 + '%';
+  $('#oForecast').innerHTML =
+    !m.has5 ? (S.five.used === 0 ? 'Ventana nueva: el reloj de 5 h arranca con tu próximo mensaje.'
+                                 : 'Esperando la primera respuesta de Claude Code con el sensor activo.')
+    : m.pace === null ? 'La ventana recién abrió: el ritmo se mide en unos minutos.'
+    : m.pace <= 1 ? `A este ritmo llegás al reinicio con <b>${Math.round(m.freeAtReset)} %</b> libre.`
+    : `A este ritmo se agota a las <b>${hm(m.exhaustAt)}</b>, <b>${dur(S.five.resetsAt - m.exhaustAt)}</b> antes del reinicio.`
+      + (m.status === 'crit' ? '<span class="hint">Bajá el ritmo: lo pesado a Sonnet, menos subagentes en paralelo.</span>' : '');
+
+  $('#oWeek').textContent = m.hasW ? Math.round(S.week.used) + ' %' : '—';
+  $('#oWeekFill').style.width = (m.hasW ? S.week.used : 0) + '%';
+  $('#oWeekReset').textContent = m.hasW ? 'reinicia ' + new Date(S.week.resetsAt).toLocaleDateString('es-CR', { weekday: 'short', day: 'numeric' }) + ' · ' + hm(S.week.resetsAt) : 'sin lectura todavía';
+  $('#oBudget').innerHTML = m.hasW ? `${dec(m.budget)} %<small>por día</small>` : '—';
+  $('#oBudgetNote').textContent = m.hasW ? `${dec(m.wDaysLeft)} días hasta el reinicio` : '';
+  renderDays(m);
+  renderSessions();
+  renderAgents();
+
+  const t = S.today;
+  $('#oToday').innerHTML = `<b>${dur(t.workMs)}</b> de Claude trabajando · <b>${int(t.tools)}</b> herramientas · <b>${t.subagents}</b> subagentes · <b>≈ US$${Math.round(t.usd)}</b> en API`;
+}
+
+function renderDays(m) {
+  const box = $('#oDays');
+  if (!box.children.length) box.innerHTML = '<div class="d"><i></i><span></span></div>'.repeat(7);
+  [...box.children].forEach((d, i) => {
+    const v = S.weekDays[i], future = i > m.todayIdx, nodata = !future && (v === null || v === undefined);
+    d.className = 'd' + (i === m.todayIdx ? ' today' : '') + (future ? ' future' : '') + (nodata ? ' nodata' : '');
+    d.title = nodata ? 'sin datos de ese día' : future ? '' : `${dec(v)} % de la semana`;
+    d.querySelector('i').style.height = (future ? 2 : nodata ? 10 : clamp(v / 20 * 30, 2, 30)) + 'px';
+    d.querySelector('span').textContent = DAYS[new Date(m.wStart + i * DAY).getDay()];
+  });
+}
+
+function renderSessions() {
+  const box = $('#oSessions'), key = S.sessions.map(s => s.id).join() || 'vacío';
+  if (box.dataset.key !== key) {
+    box.dataset.key = key;
+    box.innerHTML = S.sessions.length
+      ? S.sessions.map(s => `<div class="ses" data-id="${esc(s.id)}"><i class="sd"></i><span class="app"></span><span class="proj"></span><span class="model"></span><span class="ctx"><i><b></b></i><em></em></span><span class="act"></span><button class="go">Ir ↗</button></div>`).join('')
+      : '<div class="ses-empty">Ninguna sesión abierta. Abrí Claude Code y aparece acá.</div>';
+  }
+  for (const s of S.sessions) {
+    const r = box.querySelector(`[data-id="${CSS.escape(s.id)}"]`);
+    r.className = 'ses ' + s.state;
+    r.querySelector('.app').textContent = s.app;
+    r.querySelector('.proj').textContent = s.project;
+    r.querySelector('.model').textContent = s.model;
+    r.querySelector('.ctx b').style.width = s.ctx + '%';
+    r.querySelector('.ctx em').textContent = Math.round(s.ctx) + '%';
+    r.querySelector('.act').textContent = s.act;
+    r.querySelector('.go').dataset.bundle = BUNDLE[s.surface] || '';
+  }
+  const busy = S.sessions.filter(s => s.state !== 'idle').length;
+  $('#oSesSum').textContent = `${S.sessions.length} abiertas · ${busy} en movimiento`;
+}
+
+function renderAgents() {
+  const box = $('#oAgents');
+  box.style.setProperty('--n', AGENTS.length);
+  if (!box.children.length) box.innerHTML = AGENTS.map(a => `<div class="ag" data-id="${a.id}" title="${esc(a.name)} · ${esc(a.role)}"><div class="ag-n">${a.ini}</div><span>${a.name}</span><b class="cnt"></b></div>`).join('');
+  let on = 0, today = 0;
+  for (const el of box.children) {
+    const st = S.agents[el.dataset.id] || {};
+    el.className = 'ag' + (st.active ? ' on' : st.today ? ' used' : '');
+    el.querySelector('.cnt').textContent = st.today && !st.active ? '×' + st.today : '';
+    on += st.active ? 1 : 0; today += st.today || 0;
+  }
+  $('#oAgSum').textContent = `${on} en órbita ahora · ${today} misiones hoy` + (S.others ? ` · ${S.others} de agentes genéricos` : '');
+}
+
+// ── reactor ──────────────────────────────────────────────
+const rx = { ctx: $('#rx').getContext('2d'), intro: 0, energy: .2, rot: 0, acc: 0, parts: [], pulses: [] };
+const C = 105;
+function arc(c, r, a, b, style, w) {
+  if (b - a <= .0005) return;
+  c.beginPath(); c.arc(C, C, r, A0 + a * TAU, A0 + b * TAU);
+  c.strokeStyle = style; c.lineWidth = w; c.lineCap = 'round'; c.stroke();
+}
+function drawSpark(c, r0, r1, rot, fill) {
+  c.save(); c.translate(C, C); c.rotate(rot); c.fillStyle = fill; c.beginPath();
+  for (const r of RAYS) {
+    const L = r1 * r.l;
+    c.moveTo(Math.cos(r.a - r.w) * r0, Math.sin(r.a - r.w) * r0);
+    c.lineTo(Math.cos(r.a) * L, Math.sin(r.a) * L);
+    c.lineTo(Math.cos(r.a + r.w) * r0, Math.sin(r.a + r.w) * r0);
+    c.closePath();
+  }
+  c.moveTo(r0 * 1.2, 0); c.arc(0, 0, r0 * 1.2, 0, TAU);
+  c.fill(); c.restore();
+}
+function drawReactor(ts, dt) {
+  const c = rx.ctx, m = metrics();
+  rx.intro = Math.min(1, rx.intro + dt * 1.3);
+  const k = 1 - Math.pow(1 - rx.intro, 3);
+  c.setTransform(2, 0, 0, 2, 0, 0); c.clearRect(0, 0, 2 * C, 2 * C);
+
+  // semana: anillo exterior con 7 marcas de día
+  arc(c, 100, 0, 1, 'rgba(240,238,230,.07)', 2);
+  for (let i = 0; i < 7; i++) {
+    const a = A0 + i / 7 * TAU;
+    c.beginPath(); c.moveTo(C + Math.cos(a) * 95, C + Math.sin(a) * 95); c.lineTo(C + Math.cos(a) * 105, C + Math.sin(a) * 105);
+    c.strokeStyle = 'rgba(240,238,230,.2)'; c.lineWidth = 1; c.stroke();
+  }
+  if (m.hasW) arc(c, 100, 0, S.week.used / 100 * k, 'rgba(240,238,230,.9)', 2.5);
+
+  // tiempo: cometa que recorre la ventana de 5 h
+  arc(c, 86, 0, 1, 'rgba(240,238,230,.05)', 1);
+  const te = m.el * k;
+  if (m.has5) {
+    for (let i = 0; i < 24; i++) {
+      const a1 = te - .1 * (1 - (i + 1) / 24), a0 = te - .1 * (1 - i / 24);
+      if (a1 > 0) arc(c, 86, Math.max(0, a0), a1, `rgba(240,238,230,${(i / 24 * .7).toFixed(3)})`, 1.6);
+    }
+    const ha = A0 + te * TAU;
+    c.save(); c.shadowColor = 'rgba(255,255,255,.95)'; c.shadowBlur = 10; c.fillStyle = '#fff';
+    c.beginPath(); c.arc(C + Math.cos(ha) * 86, C + Math.sin(ha) * 86, 2.6, 0, TAU); c.fill(); c.restore();
+  }
+
+  // uso de 5 h: lo que va adelante del cometa se pinta de alerta
+  arc(c, 71, 0, 1, 'rgba(240,238,230,.05)', 10);
+  const u = m.used / 100 * k, safe = m.has5 ? Math.min(u, te) : u;
+  const g = c.createConicGradient(A0, C, C);
+  g.addColorStop(0, '#A9482A'); g.addColorStop(.55, '#D97757'); g.addColorStop(1, '#F4B08F');
+  c.save(); c.shadowColor = 'rgba(217,119,87,.6)'; c.shadowBlur = S.working ? 16 : 6;
+  arc(c, 71, 0, safe, g, 10); c.restore();
+  if (m.has5 && u > te + .002) arc(c, 71, te, u, m.status === 'crit' ? '#F2555A' : '#F2B544', 10);
+
+  // núcleo: brilla más cuando Claude está trabajando
+  rx.energy += ((S.working ? 1 : .2) - rx.energy) * Math.min(1, dt * 2);
+  const e = rx.energy, breath = .5 + .5 * Math.sin(ts * 2.2);
+  const rg = c.createRadialGradient(C, C, 0, C, C, 50);
+  rg.addColorStop(0, `rgba(244,176,143,${(.5 * e + .08).toFixed(3)})`);
+  rg.addColorStop(.4, `rgba(217,119,87,${(.24 * e + .04).toFixed(3)})`);
+  rg.addColorStop(1, 'rgba(217,119,87,0)');
+  c.fillStyle = rg; c.beginPath(); c.arc(C, C, 48 + 5 * breath * e, 0, TAU); c.fill();
+
+  // pulsos: uno por cada herramienta que usa Claude
+  rx.pulses = rx.pulses.filter(t => ts - t < .9);
+  for (const t of rx.pulses) {
+    const q = (ts - t) / .9;
+    c.beginPath(); c.arc(C, C, 20 + q * 44, 0, TAU);
+    c.strokeStyle = `rgba(244,176,143,${((1 - q) * .45).toFixed(3)})`; c.lineWidth = 1.2; c.stroke();
+  }
+
+  // partículas: tokens que caen en espiral hacia el núcleo
+  if (S.working) {
+    rx.acc += dt * (12 + 26 * clamp(m.pace || .6, 0, 2));
+    while (rx.acc > 1 && rx.parts.length < 160) { rx.acc--; rx.parts.push({ a: Math.random() * TAU, r: 92 + Math.random() * 14, v: 26 + Math.random() * 30, s: .5 + Math.random() * 1.1 }); }
+  }
+  for (const p of rx.parts) { p.r -= p.v * dt; p.a += dt * (1.2 + 26 / Math.max(p.r, 10)); }
+  rx.parts = rx.parts.filter(p => p.r > 14);
+  for (const p of rx.parts) {
+    const al = Math.min(1, (106 - p.r) / 16) * Math.min(1, (p.r - 14) / 22) * .85;
+    c.fillStyle = `rgba(244,176,143,${al.toFixed(3)})`;
+    c.beginPath(); c.arc(C + Math.cos(p.a) * p.r, C + Math.sin(p.a) * p.r, p.s, 0, TAU); c.fill();
+  }
+
+  rx.rot += dt * (.06 + 1.1 * e);
+  drawSpark(c, 5.5, 19 + 2 * breath * e, rx.rot, e > .5 ? '#E8896A' : `rgba(240,238,230,${(.45 + .4 * e).toFixed(3)})`);
+}
+
+// ── bucle: dibuja y le avisa a la ventana nativa qué zona es "isla" ─
+const G = { nh: 32 };
+let lastT = performance.now(), lastHot = '';
+function frame(t) {
+  const dt = Math.min(.05, (t - lastT) / 1000); lastT = t;
+  if (view === 'open') drawReactor(t / 1000, dt);
+  // En reposo y con avisos, la zona activa es solo la franja de la barra de menú: la barbilla
+  // y lo de abajo (pestañas) siguen siendo tuyos.
+  const r = island.getBoundingClientRect();
+  const hot = { x: r.left - 10, y: 0, w: r.width + 20, h: view === 'open' ? r.bottom + 2 : G.nh };
+  const key = [hot.x, hot.w, hot.h].map(Math.round).join();
+  if (key !== lastHot) { lastHot = key; post({ type: 'hot', rects: [hot] }); }
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+setInterval(() => {
+  if (S.working) S.today.workMs += 250;
+  if (!DEMO) watchReset();
+  render();
+}, 250);
+
+// ── clics (en la app nativa llegan reenviados desde Swift) ─
+island.addEventListener('click', e => {
+  const go = e.target.closest('.go');
+  if (go) { if (go.dataset.bundle) post({ type: 'focus', bundle: go.dataset.bundle }); return; }
+  if (e.target.closest('#quit')) { post({ type: 'quit' }); return; }
+  if (view === 'live' && alertCur) {
+    if (alertCur.bundle) post({ type: 'focus', bundle: alertCur.bundle });
+    dismissAlert();
+  }
+});
+
+// ── DATOS REALES: lo que escribe el sensor de cada sesión ─
+let lastList = [], firstIngest = true, lastBand = null, prevFive = null;
+const seen = new Map();          // sesión → { t, n } del último evento visto
+const bootAt = Date.now();
+let H = [];                      // historial de la semana: [{ t, w, r }]
+let saveTimer = 0;
+
+function ingest(list) {
+  if (DEMO) return;
+  lastList = list;
+  const now = Date.now();
+
+  // ventanas: la lectura más reciente entre todas las sesiones
+  let best = null;
+  for (const s of list) if (s.limitsAt && (!best || s.limitsAt > best.limitsAt)) best = s;
+  if (best) {
+    const roll = l => !l ? null : l.resetsAt && l.resetsAt <= now ? { used: 0, resetsAt: null } : { used: l.pct, resetsAt: l.resetsAt };
+    const f = roll(best.limits.five_hour), w = roll(best.limits.seven_day);
+    if (f) { noteReset(f); S.five = f; }
+    if (w) S.week = w;
+    thresholds();
+    recordWeek(now);
+  }
+
+  // sesiones vivas (el sensor late cada 20 s)
+  const alive = list.filter(s => s.state !== 'ended' && now - s.updatedAt < 90e3);
+  const order = { waiting: 0, working: 1, idle: 2 };
+  S.sessions = alive.slice().sort((a, b) => (order[a.state] - order[b.state]) || b.updatedAt - a.updatedAt).slice(0, 3).map(s => ({
+    id: s.id, surface: s.surface, app: appName(s.surface), project: s.project, model: modelName(s.model), ctx: s.ctx ?? 0, state: s.state,
+    act: s.state === 'waiting' ? `necesita tu OK · ${s.need}` : s.state === 'working' ? (s.act || 'pensando') : 'esperando tu mensaje',
+  }));
+  S.working = alive.some(s => s.state === 'working' || Object.values(s.agents || {}).some(a => a.state === 'running'));
+
+  // constelación y el resumen de hoy
+  const sod = startOfDay(now), ag = {};
+  let others = 0, missions = 0;
+  const t = { workMs: 0, tools: 0, subagents: 0, usd: 0 };
+  for (const s of list) {
+    const isAlive = alive.includes(s);
+    for (const a of Object.values(s.agents || {})) {
+      const today = a.since >= sod;
+      if (today) missions++;
+      if (AG[a.type]) {
+        const st = ag[a.type] || (ag[a.type] = { active: false, today: 0 });
+        if (a.state === 'running' && isAlive) st.active = true;
+        if (today) st.today++;
+      } else if (today) others++;
+    }
+    if (s.updatedAt >= sod) {
+      t.workMs += s.workMs + (s.turnStartedAt && isAlive ? now - s.turnStartedAt : 0);
+      t.tools += s.tools;
+      t.usd += s.costUsd || 0;
+    }
+  }
+  t.subagents = missions;
+  S.agents = ag; S.others = others; S.today = t;
+
+  // eventos nuevos → avisos laterales
+  for (const s of list) {
+    const evs = s.events || [], last = evs[evs.length - 1];
+    if (!seen.has(s.id)) {
+      seen.set(s.id, firstIngest && last ? { t: last.t, n: last.n } : { t: bootAt - 2000, n: 0 });
+      if (firstIngest) { if (s.state === 'waiting' && alive.includes(s)) needAlert(s, s.need); continue; }
+    }
+    const from = seen.get(s.id);
+    for (const ev of evs) if (ev.t > from.t || (ev.t === from.t && ev.n > from.n)) onEvent(s, ev);
+    if (last) seen.set(s.id, { t: last.t, n: last.n });
+    // un aviso de "te necesita" cuya sesión ya siguió (o se cerró) se retira solo
+    if (s.state !== 'waiting' || !alive.includes(s)) dismissAlert('need-' + s.id);
+  }
+  if (firstIngest) setTicker(alive.length ? `En vivo · ${alive.length} ${alive.length === 1 ? 'sesión abierta' : 'sesiones abiertas'}` : 'En vivo · esperando una sesión de Claude Code', 'info');
+  firstIngest = false;
+  render();
+}
+
+function onEvent(s, ev) {
+  const app = appName(s.surface), a = AG[ev.type];
+  switch (ev.kind) {
+    case 'agent.start':
+      if (a) pushAlert({ kind: 'agent', icon: a.ini, title: a.name, detail: a.role, ms: 3800, tick: `${a.name} entró en órbita · ${a.role} · ${ev.desc}` });
+      else setTicker(`Subagente ${ev.type} · ${ev.desc}`, 'agent');
+      break;
+    case 'agent.done':
+      if (a) pushAlert({ kind: 'done', icon: '✓', title: a.name, detail: `${ev.ok === false ? 'se detuvo' : 'listo'} · ${dur(ev.ms)}`, ms: 4000 });
+      else setTicker(`Subagente ${ev.type} terminó · ${dur(ev.ms)}`, 'done');
+      break;
+    case 'need': needAlert(s, ev.what); break;
+    case 'need.done': dismissAlert('need-' + s.id); setTicker(`${app} · ${s.project} siguió trabajando`, 'work'); break;
+    case 'turn.start': setTicker(`${app} · ${s.project} empezó a trabajar`, 'work'); break;
+    case 'turn.done':
+      if (ev.ms >= 45e3 && !ev.aborted) pushAlert({ kind: 'done', icon: '✓', title: 'Listo', detail: `${s.project} · ${dur(ev.ms)}`, ms: 4500, tick: `${app} · ${s.project} terminó · ${dur(ev.ms)}` });
+      else setTicker(`${app} · ${s.project} terminó · ${dur(ev.ms)}`, 'done');
+      break;
+    case 'session.start': setTicker(`Sesión nueva · ${app} · ${s.project}`); break;
+    case 'session.end': setTicker(`Sesión cerrada · ${s.project}`); dismissAlert('need-' + s.id); break;
+  }
+}
+
+function needAlert(s, what) {
+  const app = appName(s.surface);
+  pushAlert({ kind: 'need', key: 'need-' + s.id, title: 'Te necesita', detail: `${app} ↗`, ms: 0,
+    bundle: BUNDLE[s.surface], tick: `${app} · ${s.project} · ${what || 'necesita tu OK'}` });
+}
+
+function thresholds() {
+  const u = S.five.used ?? 0, band = u >= 95 ? 95 : u >= 80 ? 80 : u >= 50 ? 50 : 0;
+  if (lastBand === null || band < lastBand) { lastBand = band; return; }
+  if (band === lastBand) return;
+  lastBand = band;
+  const m = metrics();
+  pushAlert({ kind: band >= 95 ? 'crit' : 'warn', icon: band >= 95 ? '◆' : '▲', ms: 5000,
+    title: `${band} % usado`, detail: m.exhaustAt ? `se agota ${hm(m.exhaustAt)}` : `reinicia ${hm(S.five.resetsAt)}` });
+}
+
+// La ventana se renueva sola a su hora, aunque ninguna sesión esté hablando.
+function watchReset() {
+  if (S.five.resetsAt && Date.now() >= S.five.resetsAt) { const f = { used: 0, resetsAt: null }; noteReset(f); S.five = f; lastBand = 0; }
+}
+function noteReset(next) {
+  const prev = prevFive;
+  prevFive = next;
+  if (!prev || !prev.resetsAt || firstIngest) return;
+  if (next.resetsAt === null || next.resetsAt > prev.resetsAt + 60e3) {
+    island.classList.add('waving'); setTimeout(() => island.classList.remove('waving'), 1600);
+    pushAlert({ kind: 'reset', title: 'Ventana nueva', detail: '100 % libre', ms: 5000, tick: 'Ventana de 5 h renovada · 100 % disponible' });
+  }
+}
+
+// Historial de la semana: una muestra cada vez que el % semanal cambia; de ahí salen las barras por día.
+function recordWeek(now) {
+  const w = S.week;
+  if (w.used === null || !w.resetsAt) return;
+  const last = H[H.length - 1];
+  if (!last || last.w !== w.used || last.r !== w.resetsAt) {
+    H.push({ t: now, w: w.used, r: w.resetsAt });
+    if (H.length > 3000) H.splice(0, H.length - 3000);
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => post({ type: 'save', data: JSON.stringify(H) }), 5000);
+  }
+  const m = metrics(now), mine = H.filter(s => s.r === w.resetsAt);
+  const at = t => { let v = null; for (const s of mine) if (s.t <= t) v = s.w; return v; };
+  const first = mine[0];
+  S.weekDays = Array.from({ length: 7 }, (_, i) => {
+    if (i > m.todayIdx) return 0;
+    const ds = m.wStart + i * DAY, de = Math.min(ds + DAY, now);
+    if (!first || de < first.t) return null;
+    const v1 = i === m.todayIdx ? w.used : at(de) ?? first.w;
+    const v0 = i === 0 ? 0 : ds < first.t ? first.w : at(ds) ?? first.w;
+    return Math.max(0, v1 - v0);
+  });
+}
+
+// ── DEMO: una historia de ~70 s que muestra todos los estados ─
+const ACTS = ['Read · cierre_de_mes.md', 'Bash · Conciliar banco vs facturas', 'Grep', 'Read · ventas.csv',
+  'Bash · Generar el PDF del informe', 'Edit · reporte_semanal.md', 'Bash · Bajar la pauta de la semana', 'WebFetch · code.claude.com', 'Glob', 'TodoWrite'];
+let toolTimer = 0, burn = 'normal', demoBand = 0;
+
+function nextMonday8(now) {
+  const d = new Date(now); d.setHours(8, 0, 0, 0);
+  let add = (8 - d.getDay()) % 7;
+  if (add === 0 && d.getTime() <= now) add = 7;
+  d.setDate(d.getDate() + add);
+  return d.getTime();
+}
+function seed() {
+  const now = Date.now();
+  S.five = { used: 38, resetsAt: now + (2 * 3600 + 10 * 60) * 1e3 };
+  S.week = { used: 41, resetsAt: nextMonday8(now) };
+  const ti = clamp(Math.floor((now - (S.week.resetsAt - D7)) / DAY), 0, 6), todayUse = ti ? 7 : 41;
+  S.weekDays = Array.from({ length: 7 }, (_, i) => i < ti ? (41 - todayUse) / ti * (1 + .3 * Math.sin(i * 1.9)) : i === ti ? todayUse : 0);
+  S.sessions = [
+    { id: 'A', surface: 'vscode', app: 'VS Code', project: 'mi-negocio-wat', model: 'Opus 5.5', ctx: 31, state: 'idle', act: 'esperando tu mensaje' },
+    { id: 'B', surface: 'vscode', app: 'VS Code', project: 'mi-vault', model: 'Sonnet 5.5', ctx: 12, state: 'idle', act: 'esperando tu mensaje' },
+    { id: 'C', surface: 'terminal', app: 'Terminal', project: 'mi-tienda-web', model: 'Opus 5.5', ctx: 64, state: 'idle', act: 'en pausa · hace 18 min' },
+  ];
+  S.agents = { 'finanzas': { today: 2 }, 'operaciones': { today: 2 }, 'Explore': { today: 1 }, 'aprendizaje': { today: 1 } };
+  S.others = 3;
+  S.today = { workMs: (3 * 60 + 8) * 60e3, tools: 1271, subagents: 9, usd: 46.2 };
+  S.working = false; burn = 'normal'; demoBand = 0;
+}
+const todayIdx = () => metrics().todayIdx;
+function setWorking(on) {
+  S.working = on;
+  const s = S.sessions[0];
+  s.state = on ? 'working' : 'idle';
+  clearTimeout(toolTimer);
+  if (on) toolTick(); else s.act = 'esperando tu mensaje';
+  render();
+}
+function toolTick() {
+  if (!S.working) return;
+  const s = S.sessions[0];
+  s.act = ACTS[Math.floor(Math.random() * ACTS.length)];
+  s.ctx = Math.min(92, s.ctx + .35);
+  S.today.tools++; S.today.usd += .035 + Math.random() * .04;
+  const inc = burn === 'heavy' ? 1.5 : .11;
+  S.five.used = Math.min(100, S.five.used + inc);
+  S.week.used = Math.min(100, S.week.used + inc * .12);
+  S.weekDays[todayIdx()] += inc * .12;
+  rx.pulses.push(performance.now() / 1000);
+  const u = S.five.used, band = u >= 95 ? 95 : u >= 80 ? 80 : u >= 50 ? 50 : 0;
+  if (band > demoBand) {
+    demoBand = band;
+    const m = metrics();
+    pushAlert({ kind: band >= 95 ? 'crit' : 'warn', icon: band >= 95 ? '◆' : '▲', ms: 4200, title: `${band} % usado`, detail: m.exhaustAt ? `se agota ${hm(m.exhaustAt)}` : `reinicia ${hm(S.five.resetsAt)}` });
+  }
+  render();
+  toolTimer = setTimeout(toolTick, burn === 'heavy' ? 420 : 900 + Math.random() * 700);
+}
+function spawn(id, task, quiet) {
+  const a = AG[id], st = S.agents[id] || (S.agents[id] = { today: 0 });
+  st.active = true; st.today++; S.today.subagents++;
+  if (!quiet) pushAlert({ kind: 'agent', icon: a.ini, title: a.name, detail: a.role, ms: 3800, tick: `${a.name} entró en órbita · ${a.role} · ${task}` });
+  render();
+}
+function finish(id, secs) {
+  const a = AG[id];
+  S.agents[id].active = false;
+  pushAlert({ kind: 'done', icon: '✓', title: a.name, detail: `listo · ${dur(secs * 1000)}`, ms: 3600 });
+  render();
+}
+function demoNeed(id, what) {
+  const s = S.sessions.find(x => x.id === id);
+  s.state = 'waiting'; s.act = 'necesita tu OK · ' + what;
+  needAlert(s, what);
+  render();
+}
+function demoResolve(id) {
+  const s = S.sessions.find(x => x.id === id);
+  s.state = 'idle'; s.act = 'aprobado · siguió trabajando';
+  dismissAlert('need-' + id);
+  render();
+}
+function demoReset() {
+  S.five = { used: 0, resetsAt: Date.now() + H5 }; demoBand = 0;
+  island.classList.add('waving'); setTimeout(() => island.classList.remove('waving'), 1600);
+  pushAlert({ kind: 'reset', title: 'Ventana nueva', detail: '100 % libre', ms: 4200 });
+  render();
+}
+
+async function intro() {
+  await sleep(350);
+  island.classList.add('boot'); await sleep(650);
+  base = 'pill'; decide(); await sleep(1000);
+  introShow = true; decide(); await sleep(5600);
+  introShow = false; island.classList.remove('boot'); decide();
+}
+async function demo() {
+  for (;;) {
+    seed(); render();
+    setTicker('Órbita en línea · todo en calma');
+    await sleep(2600);
+    setWorking(true); setTicker('VS Code · mi-negocio-wat empezó a trabajar', 'work');
+    await sleep(4200);
+    spawn('finanzas', 'cuadrando el cierre del mes');
+    await sleep(5600);
+    spawn('marketing', 'cruzando la pauta contra las ventas reales');
+    await sleep(5200);
+    demoNeed('B', 'aprobar Bash');
+    await waitFor(() => !alertCur || alertCur.key !== 'need-B', 7500);
+    demoResolve('B');
+    await sleep(900);
+    finish('finanzas', 134);
+    await sleep(2400);
+    burn = 'heavy'; setTicker('Ráfaga: subagentes en paralelo leyendo las ventas', 'work');
+    await waitFor(() => S.five.used >= 82, 16000);
+    burn = 'normal';
+    await sleep(3000);
+    finish('marketing', 221);
+    setWorking(false);
+    await sleep(3800);
+    setTicker('Demo: adelantando el reloj hasta el reinicio');
+    await sleep(1600);
+    demoReset();
+    await sleep(6500);
+  }
+}
+
+// escenas fijas para las capturas de QA
+function scene(v) {
+  seed();
+  S.five.used = 62; S.week.used = 47; S.weekDays[todayIdx()] += 6;
+  S.today.tools = 1342; S.today.usd = 51.8;
+  S.working = true; S.sessions[0].state = 'working'; S.sessions[0].act = 'Bash · Conciliar banco vs facturas';
+  spawn('finanzas', '', true); spawn('marketing', '', true);
+  base = 'pill';
+  if (v === 'live') demoNeed('B', 'aprobar Bash');
+  else if (v === 'agent') pushAlert({ kind: 'agent', icon: 'M', title: 'Marketing', detail: 'Performance', ms: 0 });
+  else forced = v;
+  setTicker('Marketing entró en órbita · Performance · cruzando la pauta contra las ventas reales', 'agent');
+  decide(); render();
+}
+
+// ── puente con Swift ─────────────────────────────────────
+function geometry(g) {
+  G.nh = Math.max(24, g.nh || 32);
+  const root = document.documentElement.style;
+  root.setProperty('--nw', Math.max(0, g.nw || 0) + 'px');
+  root.setProperty('--nh', G.nh + 'px');
+}
+let booted = false;
+window.Orbita = {
+  boot(g) {
+    if (booted) return; booted = true;
+    geometry(g);
+    DEMO = !!g.demo;
+    $('#modeTag').textContent = DEMO ? 'DEMO' : 'EN VIVO';
+    $('#modeTag').classList.toggle('live', !DEMO);
+    H = Array.isArray(g.history) ? g.history : [];
+    if (g.scene) {
+      document.body.classList.add('qa');
+      if (g.scene !== 'real') { scene(g.scene); return; }
+      base = 'pill'; decide(); return;
+    }
+    if (DEMO) { seed(); render(); intro().then(demo); return; }
+    setTicker('En vivo · esperando datos del sensor');
+    intro();
+  },
+  geometry, hover, ingest,
+  force(v) { forced = v; decide(); render(); },
+  click(x, y) {
+    const el = document.elementFromPoint(x, y);
+    if (el) el.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: x, clientY: y }));
+  },
+};
+// Sin cambios en los archivos, igual se reevalúa qué sesiones siguen vivas.
+setInterval(() => { if (!DEMO && lastList.length) ingest(lastList); }, 15000);
+
+// vista previa en un navegador normal (sin la app nativa)
+if (!native) {
+  island.addEventListener('mouseenter', () => hover(true));
+  island.addEventListener('mouseleave', () => hover(false));
+  const q = new URLSearchParams(location.search);
+  setTimeout(() => Orbita.boot({ nw: 185, nh: 32, demo: true, scene: q.get('scene') }), 200);
+}
+})();
+</script>
+</body>
+</html>

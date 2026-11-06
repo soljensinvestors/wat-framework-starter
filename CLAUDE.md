@@ -6,6 +6,26 @@ como operar y donde vive cada cosa. Sigue estas instrucciones al pie de la letra
 
 ---
 
+## 🛡️ Protocolo de Seguridad y Datos (LEER PRIMERO — obligatorio)
+
+Todo lo que Claude lee viaja a la nube de Anthropic para procesarse; "trabajar
+local" NO mantiene los datos locales. Reglas (detalle en `docs/SEGURIDAD.md`):
+
+1. **Secretos solo en `.env`, nunca en el chat.** El humano pega los valores en
+   `.env`; tu usas unicamente el NOMBRE de la variable (ej. `META_ACCESS_TOKEN`).
+   Nunca pidas, imprimas, hagas `cat` ni vuelques `.env`, `credentials.json`,
+   `token.json` ni ningun archivo de credenciales; redacta los valores.
+2. **Nunca compartir** `.env` ni credenciales. Antes de compartir cualquier
+   carpeta: `python3 tools/security_scan.py` (si hay 🔴 critico, no se comparte).
+3. **Lo mas delicado se procesa local** cuando se pueda.
+4. **Minimizar y redactar:** expone solo lo necesario; redacta los datos
+   personales (identificaciones, telefonos, correos) en los entregables.
+5. **Datos regulados de terceros** (banca, gobierno, datos personales protegidos
+   por ley) **no** se procesan en una cuenta personal: requieren plan comercial
+   con acuerdo de procesamiento de datos y visto bueno legal.
+
+---
+
 ## Que es WAT (Workflows, Agents, Tools)
 
 Estas operando dentro del **framework WAT**. Su arquitectura separa las
@@ -107,10 +127,15 @@ wat-framework-starter/
 ├── README.md             # Portada del proyecto
 ├── .env.example          # Plantilla de variables (copiar a .env)
 ├── requirements.txt      # Dependencias de Python
-├── agents/               # Skills de los agentes (markdown)
+├── .claude/
+│   ├── agents/           # Subagentes invocables (uno por rol) — el roster real
+│   └── skills/           # Skills: procedimientos que se cargan cuando hacen falta
+├── agents/               # Persona completa de cada agente (7 secciones)
 ├── workflows/            # SOPs: el QUE hacer, paso a paso
 ├── tools/                # Scripts de Python: la ejecucion confiable
-├── docs/                 # SETUP.md, MCP-INTEGRATIONS.md
+│   ├── security_scan.py  # Escaner de secretos antes de compartir
+│   └── orbita/           # Órbita: isla del notch que mide el uso de Claude Code
+├── docs/                 # SETUP, MCP-INTEGRATIONS, SEGURIDAD, ORBITA
 ├── vault-template/       # Ejemplo del "segundo cerebro" (opcional)
 └── .tmp/                 # Archivos temporales (regenerables, gitignored)
 ```
@@ -139,8 +164,9 @@ Al empezar una conversacion, lee en orden:
 1. `$VAULT_ROOT/CLAUDE.md` — identidad del negocio, equipo, metas, reglas.
 2. `$VAULT_ROOT/00 Dashboard/Home.md` — KPIs actuales y prioridades.
 
-Luego, segun el area de trabajo, lee el skill del agente correspondiente en
-`agents/` y activalo.
+Luego, segun el area de trabajo, delega al subagente correspondiente
+(`.claude/agents/`) o, si trabajas tu mismo en ese rol, lee su persona en
+`agents/` y activala.
 
 ### Regla de Write-Back (con aprobacion)
 **Nunca escribas al vault sin confirmacion del humano.**
@@ -152,18 +178,37 @@ esperar aprobacion → ejecutar (usualmente con tools/write_vault_note.py).`
 
 ## Activacion de Agentes
 
-Cada agente es un especialista con su propio skill en `agents/`. Se activa con
-una frase gatillo. Al activarlo, carga su contexto del vault, corre sus tools y
-propone write-back al cerrar.
+Cada agente es un especialista con dos archivos: su **persona** en `agents/`
+(las 7 secciones) y su **subagente** en `.claude/agents/`, que es lo que lo vuelve
+invocable con la herramienta `Agent`. Se activa con una frase gatillo. Al
+activarlo, carga su contexto del vault, corre sus tools y propone write-back al
+cerrar.
 
-| Frase gatillo | Agente | Rol | Skill |
-|---|---|---|---|
-| "activa al agente de finanzas" / "modo finanzas" | Finanzas | CFO / flujo de caja, margenes, presupuesto | `agents/agente-finanzas.md` |
-| "activa al agente de marketing" / "modo marketing" | Marketing | Performance de pauta y contenido | `agents/agente-marketing.md` |
-| "activa al agente de IT" / "modo IT" | IT | Web, ERP, integraciones, datos | `agents/agente-it.md` |
-| "activa al agente legal" / "revisa este contrato" | Legal | Contratos y cumplimiento | `agents/agente-legal.md` |
-| "activa al agente de operaciones" / "modo operaciones" | Operaciones | Coordinacion, agenda, procesos | `agents/agente-operaciones.md` |
-| "activa al agente de aprendizaje" / "que aprendimos" | Aprendizaje | Mejora del sistema, captura de lecciones | `agents/agente-aprendizaje.md` |
+**La fuente canonica del roster es `.claude/agents/`**, no esta tabla. Si un
+agente no tiene archivo ahi, no se puede invocar por mas que la tabla lo
+mencione. La columna "Subagente" es el `subagent_type` exacto.
+
+> ⚠️ **El registro se lee AL ARRANCAR la sesion.** Crear un `.md` nuevo en
+> `.claude/agents/` no lo vuelve invocable en la sesion en curso: hay que
+> reiniciar. Si `Agent` responde "type not found" pero el archivo existe y su
+> frontmatter es valido, es eso y nada mas.
+
+| Frase gatillo | Agente | Rol | Subagente | Persona |
+|---|---|---|---|---|
+| "activa al agente de finanzas" / "modo finanzas" | Finanzas | CFO / flujo de caja, margenes, presupuesto | `finanzas` | `agents/agente-finanzas.md` |
+| "activa al agente de marketing" / "modo marketing" | Marketing | Performance de pauta y contenido | `marketing` | `agents/agente-marketing.md` |
+| "activa al agente de IT" / "modo IT" | IT | Web, ERP, integraciones, datos | `it` | `agents/agente-it.md` |
+| "activa al agente legal" / "revisa este contrato" | Legal | Contratos y cumplimiento | `legal` | `agents/agente-legal.md` |
+| "activa al agente de operaciones" / "modo operaciones" | Operaciones | Coordinacion, agenda, procesos | `operaciones` | `agents/agente-operaciones.md` |
+| "activa al agente de aprendizaje" / "que aprendimos" | Aprendizaje | Mejora del sistema, captura de lecciones | `aprendizaje` | `agents/agente-aprendizaje.md` |
+
+Si agregas un agente, agregalo tambien a `AGENTS` en `tools/orbita/island.html`
+para que aparezca en la constelacion de Órbita.
+
+### Skills
+Las skills viven en `.claude/skills/<nombre>/SKILL.md`. La que trae el repo:
+- **`cierre-de-sesion`** — al decir "cerremos" o "guarda lo que aprendimos":
+  junta lo aprendido, muestra el texto exacto y escribe al vault solo lo aprobado.
 
 Todos los agentes siguen el mismo esqueleto de 7 secciones (ver
 `agents/_TEMPLATE_agente.md`): Activacion, Persona, Al Activar (cargar contexto),
